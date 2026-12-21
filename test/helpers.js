@@ -45,3 +45,18 @@ export function headers(obj) {
   const lower = Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.toLowerCase(), v]));
   return { get: (k) => lower[k.toLowerCase()] ?? null };
 }
+
+/** A small poe.ninja "Currency" overview: 300 exalted per divine, 25 chaos per divine. */
+export const ninjaCurrency = {
+  core: { primary: 'divine', rates: { exalted: 300 } },
+  items: [
+    { id: 'exalted', name: 'Exalted Orb' },
+    { id: 'chaos', name: 'Chaos Orb' },
+    { id: 'divine', name: 'Divine Orb' },
+  ],
+  lines: [
+    { id: 'exalted', primaryValue: 1 / 300 },
+    { id: 'chaos', primaryValue: 1 / 25 },
+    { id: 'divine', primaryValue: 1 },
+  ],
+};
