@@ -18,7 +18,12 @@ function deferred() {
   return { promise, resolve };
 }
 
-function setup({ startHelper = async () => ({ lang: 'fr-FR' }), ocr = async () => ({ lines: LINES, ms: 5 }) } = {}) {
+function setup({
+  startHelper = async () => ({ lang: 'fr-FR' }),
+  ocr = async () => ({ lines: LINES, ms: 5 }),
+  captureStart = async () => {},
+  showBadges = () => {},
+} = {}) {
   const t = {
     game: GAME, clock: 0, tick: null, thumb: null, events: [], shown: [], notes: [], disabled: 0, settings: { minBadgeEx: 1 },
   };
@@ -32,7 +37,10 @@ function setup({ startHelper = async () => ({ lang: 'fr-FR' }), ocr = async () =
     stop: async () => t.events.push('helper.stop'),
   };
   const capture = {
-    start: async (rect) => t.events.push(`capture.start ${rect.w}x${rect.h}`),
+    start: async (rect) => {
+      t.events.push(`capture.start ${rect.w}x${rect.h}`);
+      await captureStart(rect);
+    },
     stop: () => t.events.push('capture.stop'),
     grab: async () => FRAME,
     onThumb: (cb) => {
@@ -43,7 +51,10 @@ function setup({ startHelper = async () => ({ lang: 'fr-FR' }), ocr = async () =
     },
   };
   const badges = {
-    show: (list) => t.shown.push(list),
+    show: (list) => {
+      t.shown.push(list);
+      return showBadges(list);
+    },
     clear: () => t.events.push('badges.clear'),
   };
   t.prices = createScreenPrices({
@@ -160,4 +171,41 @@ test('a capture that ends by itself starts again at the next check', async () =>
   t.ended();
   await t.tick();
   assert.deepEqual(t.events, ['capture.start 1280x720', 'capture.stop', 'badges.clear', 'capture.start 1280x720']);
+});
+
+test('turning screen prices off while the capture starts says nothing', async () => {
+  const pending = deferred();
+  const t = setup({ captureStart: () => pending.promise });
+  const starting = t.prices.start();
+  await t.settle();
+  await t.prices.setEnabled(false);
+  pending.resolve(Promise.reject(new Error('stopped')));
+  await starting;
+  assert.deepEqual(t.notes, []);
+});
+
+test('a badge layer that fails does not escape the read', async () => {
+  const t = setup({ showBadges: async () => { throw new Error('no window'); } });
+  const escaped = [];
+  const onRejection = (e) => escaped.push(e);
+  process.on('unhandledRejection', onRejection);
+  try {
+    await t.prices.start();
+    await t.push(still, 3);
+    await new Promise((r) => setTimeout(r, 10));
+  } finally {
+    process.off('unhandledRejection', onRejection);
+  }
+  assert.deepEqual(escaped, []);
+});
+
+test('motion while the badges are being drawn leaves none on screen', async () => {
+  const drawing = deferred();
+  const t = setup({ showBadges: () => drawing.promise });
+  await t.prices.start();
+  await t.push(still, 3);
+  await t.push(moved);
+  drawing.resolve();
+  await t.settle();
+  assert.equal(t.events.at(-1), 'badges.clear');
 });

@@ -81,7 +81,8 @@ bridge.onStart(async (options) => {
   }
   const track = stream.getVideoTracks()[0];
   if (mine !== run) {
-    track.stop();
+    track.stop(); // stopped while the stream was opening
+    bridge.started(options.session, 'capture arrêtée pendant son démarrage');
     return;
   }
   const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();

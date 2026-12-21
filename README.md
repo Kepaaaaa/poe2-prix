@@ -139,7 +139,7 @@ lecture.
   réécrit à chaque lecture et effacé à la fermeture de l'outil. Seules les images de
   calibrage que vous demandez sont enregistrées.
 - La couche des pastilles ne prend jamais le focus, laisse passer tous les clics, et
-  n'apparaît pas dans les captures d'écran.
+  n'apparaît pas dans les captures d'écran : ni sur vos captures, ni dans vos vidéos.
 
 ### Risque accepté
 

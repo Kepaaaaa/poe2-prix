@@ -103,11 +103,14 @@ export function createScreenPrices({
       const same = target && ['x', 'y', 'w', 'h'].every((k) => target[k] === game[k]);
       if (same) return;
       lose();
-      target = { x: game.x, y: game.y, w: game.w, h: game.h };
+      const wanted = { x: game.x, y: game.y, w: game.w, h: game.h };
+      target = wanted;
       gate = createMotionGate({ width: THUMB_W });
       try {
-        await capture.start(target);
+        await capture.start(wanted);
+        captureFailed = false;
       } catch (e) {
+        if (target !== wanted) return; // stopped or replaced while starting: not a failure
         target = null;
         log(`[screen] capture failed: ${e.message}`);
         if (!captureFailed) notify(`Capture de l'écran impossible : ${e.message}`);
@@ -131,9 +134,10 @@ export function createScreenPrices({
       const setting = getSettings().minBadgeEx;
       const minEx = setting === 'div' ? market.exaltedPerDivine : Number(setting) || 1;
       const list = planBadges(lines, dictionaryFor(market), frame, { exaltedPerDivine: market.exaltedPerDivine, minEx });
-      badges.show(list, frame, target);
       shown = list.length > 0;
       masks = list.map((b) => maskOf(b, frame));
+      await badges.show(list, frame, target);
+      if (started !== generation) hideBadges(); // moved while they were being drawn
       log(`[screen] ${lines.length} lines read, ${list.length} badges`);
     } catch (e) {
       log(`[screen] read failed: ${e.message}`);
