@@ -78,7 +78,7 @@ export function createScreenPrices({
     const s = stats;
     log(`[screen] ${Math.round((now() - statsSince) / 1000)} s: ${s.thumbs} images, ${s.moving} moving, `
       + `${s.stable} still, change up to ${s.maxDifference.toFixed(1)}; ${s.reads} reads, `
-      + `${s.dropped} dropped for motion, ${s.failed} failed`);
+      + `${s.dropped} dropped (motion, or the game left the front), ${s.failed} failed`);
     stats = null;
     statsSince = now();
   }
@@ -142,17 +142,35 @@ export function createScreenPrices({
     }
   }
 
+  /**
+   * Whether the game is still in front, asked right before and after a read: the regular check
+   * comes once a second, and another window may have come in front since. When not, the capture
+   * stops at once.
+   */
+  async function gameInFront() {
+    let game = null;
+    try {
+      game = await helper.game();
+    } catch (e) {
+      log(`[screen] game check failed: ${e.message}`);
+    }
+    if (game?.isGame) return true;
+    lose();
+    return false;
+  }
+
   async function read() {
     reading = true;
     lastReadAt = now();
     const started = generation;
     try {
       const frame = await capture.grab();
+      if (!(await gameInFront()) || started !== generation) return; // that frame may not be the game's
       const market = await getMarket();
       const scale = ocrScale(frame.height);
       const { lines } = await helper.ocr(frame.gray, frame.width, frame.height, { scale });
       count('reads');
-      if (started !== generation || !enabled || !target) {
+      if (!(await gameInFront()) || started !== generation || !enabled || !target) {
         count('dropped');
         return;
       }

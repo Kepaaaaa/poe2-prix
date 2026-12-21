@@ -145,7 +145,9 @@ lecture.
 ### Ce qui est lu, et quand
 
 - L'écran n'est capturé que lorsque la fenêtre du jeu est au premier plan ; la capture
-  s'arrête dès qu'elle ne l'est plus, et les pastilles disparaissent.
+  s'arrête au plus une seconde après qu'elle ne l'est plus, et les pastilles disparaissent.
+  Le jeu est vérifié de nouveau juste avant et juste après chaque lecture : une image prise
+  alors qu'une autre fenêtre est passée devant n'est jamais lue.
 - Seule la zone de la fenêtre du jeu est lue.
 - Le titre de la fenêtre au premier plan ne sort pas du programme d'aide qui le compare au
   jeu : il n'est ni gardé ni écrit dans un journal.

@@ -102,6 +102,30 @@ test('a still screen is read and its badges shown', async () => {
   assert.deepEqual(t.shown, [[{ x: 102, y: 20, h: 20, text: '1', unit: 'div', tier: 'top' }]]);
 });
 
+test('a frame taken once the game has left the front is never read', async () => {
+  // Another window came in front between two checks of the game: its picture stays unread.
+  const t = setup();
+  await t.prices.start();
+  t.game = { isGame: false };
+  await t.push(still, 3);
+  assert.equal(t.events.filter((e) => e === 'ocr').length, 0);
+  assert.deepEqual(t.shown, []);
+  assert.ok(t.events.includes('capture.stop'));
+});
+
+test('a read that ends with the game out of front shows nothing', async () => {
+  const pending = deferred();
+  const t = setup({ ocr: () => pending.promise });
+  await t.prices.start();
+  await t.push(still, 3);
+  t.game = { isGame: false };
+  pending.resolve({ lines: LINES, ms: 5 });
+  await t.settle();
+  await t.settle();
+  assert.deepEqual(t.shown, []);
+  assert.ok(t.events.includes('capture.stop'));
+});
+
 test('motion clears the badges', async () => {
   const t = setup();
   await t.prices.start();
