@@ -236,7 +236,9 @@ export function createBadgeLayer({ here, background = null, stayHidden = false, 
       const ratio = frame.width / bounds.width;
       const badges = list.map((badge) => {
         const dip = toDip(badge, ratio);
-        return { x: Math.round(dip.x), y: Math.round(dip.y), font: badgeFont(dip.h), text: dip.text, unit: dip.unit };
+        return {
+          x: Math.round(dip.x), y: Math.round(dip.y), font: badgeFont(dip.h), text: dip.text, unit: dip.unit, tier: dip.tier,
+        };
       });
       win.webContents.send('badges', badges);
       if (stayHidden) return;

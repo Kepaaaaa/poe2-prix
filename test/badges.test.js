@@ -97,7 +97,21 @@ test('a base type needs a unique label', () => {
 test('badge sits right of the name, centered', () => {
   const line = { words: [['DIVINE', 10, 10, 50, 20], ['ORB', 64, 12, 30, 18]] };
   const frame = frameWithText([200, 200, 200], { x: 10, y: 10, w: 84, h: 20 });
-  assert.deepEqual(planBadges([line], dict, frame, opts), [{ x: 102, y: 20, h: 20, text: '1', unit: 'div' }]);
+  assert.deepEqual(planBadges([line], dict, frame, opts), [{ x: 102, y: 20, h: 20, text: '1', unit: 'div', tier: 'top' }]);
+});
+
+test("a badge takes the tier of its price on the filter's scale", () => {
+  const priced = (divine) => buildDictionary({ stackables: [{ name: 'Vaal Orb', divine }], uniqueBases: [] });
+  const line = { words: [['VAAL', 10, 10, 40, 20], ['ORB', 54, 10, 30, 20]] };
+  const frame = frameWithText([200, 200, 200], { x: 10, y: 10, w: 74, h: 20 });
+  const tierAt = (ex) => planBadges([line], priced(ex / 300), frame, opts)[0]?.tier;
+  assert.equal(tierAt(150), 'top'); // 100 ex and more: NeverSink's S
+  assert.equal(tierAt(20), 'high');
+  assert.equal(tierAt(5), 'mid');
+  assert.equal(tierAt(2.4), 'low');
+  assert.equal(tierAt(1.5), null); // shown, below the filter's tiers
+  const unique = planBadges([sceptreLine], dict, frameWithText(UNIQUE_TEXT, sceptreBox), opts);
+  assert.equal(unique[0].tier, 'top'); // a range takes its top: 57 to 198 ex
 });
 
 test('coordinates are divided by the scale factor', () => {

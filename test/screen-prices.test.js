@@ -99,7 +99,7 @@ test('a still screen is read and its badges shown', async () => {
   const t = setup();
   await t.prices.start();
   await t.push(still, 3);
-  assert.deepEqual(t.shown, [[{ x: 102, y: 20, h: 20, text: '1', unit: 'div' }]]);
+  assert.deepEqual(t.shown, [[{ x: 102, y: 20, h: 20, text: '1', unit: 'div', tier: 'top' }]]);
 });
 
 test('motion clears the badges', async () => {

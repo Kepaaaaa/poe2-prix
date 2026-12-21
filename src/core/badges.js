@@ -1,5 +1,6 @@
 // Price badges beside the names read on screen: what they say, and where they go.
 
+import { tierOfEx } from './filter.js';
 import { findNames } from './labels.js';
 
 /** The game's own text colour for unique items. */
@@ -100,7 +101,8 @@ export function planBadges(lines, dict, frame, { exaltedPerDivine, minEx }) {
   for (const line of lines) {
     const words = line.words ?? [];
     for (const { start, end, entry } of findNames(words.map((w) => w[0]), dict)) {
-      if (badgeMaxEx(entry, exaltedPerDivine) < minEx) continue;
+      const maxEx = badgeMaxEx(entry, exaltedPerDivine);
+      if (maxEx < minEx) continue;
       const span = words.slice(start, end);
       const x0 = Math.min(...span.map((w) => w[1]));
       const y0 = Math.min(...span.map((w) => w[2]));
@@ -110,7 +112,13 @@ export function planBadges(lines, dict, frame, { exaltedPerDivine, minEx }) {
         const colours = labelColours(frame.rgba, frame.width, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
         if (!isUniqueLabel(colours)) continue;
       }
-      badges.push({ x: x1 + GAP_PX, y: (y0 + y1) / 2, h: y1 - y0, ...formatBadge(entry, exaltedPerDivine) });
+      badges.push({
+        x: x1 + GAP_PX,
+        y: (y0 + y1) / 2,
+        h: y1 - y0,
+        ...formatBadge(entry, exaltedPerDivine),
+        tier: tierOfEx(maxEx), // the filter's tier, for the badge's colours
+      });
     }
   }
   return badges;

@@ -53,7 +53,8 @@ const UNIQUE_STYLE = {
   },
 };
 
-const tierOfEx = (ex) => TIERS.find((t) => ex >= TIER_EX[t]) ?? null;
+/** The tier of a price in Exalted Orbs: top, high, mid, low, or null below 2 ex. */
+export const tierOfEx = (ex) => TIERS.find((t) => ex >= TIER_EX[t]) ?? null;
 
 /** "top" from 100 ex, "high" from 15 ex, "mid" from 5 ex, "low" from 2 ex, null below. */
 export function tierFor(divine, exaltedPerDivine) {

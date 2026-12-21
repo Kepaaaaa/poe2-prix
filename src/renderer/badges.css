@@ -33,6 +33,61 @@ body {
   line-height: 1.2;
   white-space: nowrap;
   text-shadow: 0 1px 2px #000;
+  transform-origin: left center;
+  animation: badge-pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes badge-pop {
+  from {
+    transform: translateY(-50%) scale(0.5);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(-50%) scale(1);
+    opacity: 1;
+  }
+}
+
+/* The filter's tiers in NeverSink's colours: a badge looks like the label it sits beside. */
+.badge.tier-low,
+.badge.tier-mid {
+  border-color: #000;
+  color: #000;
+  text-shadow: none;
+}
+
+.badge.tier-low {
+  background: rgb(245, 139, 87);
+}
+
+.badge.tier-mid,
+.badge.tier-high {
+  background: rgb(245, 105, 90);
+}
+
+.badge.tier-high {
+  border-color: #fff;
+  color: #fff;
+}
+
+.badge.tier-top {
+  border-color: rgb(255, 0, 0);
+  background: #fff;
+  color: rgb(255, 0, 0);
+  text-shadow: none;
+  animation:
+    badge-pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    badge-glow 1.2s ease-in-out 220ms infinite;
+}
+
+@keyframes badge-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 6px 2px rgba(255, 0, 0, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 22px 8px rgba(255, 30, 30, 0.95);
+  }
 }
 
 .badge img {
@@ -43,4 +98,17 @@ body {
 .badge .unit {
   font-size: 0.7em;
   color: #e0bd7e;
+}
+
+.badge[class*='tier-'] .unit {
+  color: inherit;
+}
+
+/* A check over a picture is captured hidden, where animations stand still: badges at rest. */
+.scene .badge {
+  animation: none;
+}
+
+.scene .badge.tier-top {
+  box-shadow: 0 0 22px 8px rgba(255, 30, 30, 0.95);
 }
