@@ -8,7 +8,8 @@ Un outil personnel qui donne le prix des objets de Path of Exile 2, sous Windows
   GGG ; la monnaie et les objets empilables sont estimés par les cours de poe.ninja, sans
   recherche sur le site d'échange.
 - **Filtre de marché** : un filtre d'objets dont les couleurs, les tailles, les sons et les
-  rayons suivent les cours de poe.ninja, placé devant votre filtre habituel.
+  rayons suivent les cours de poe.ninja, aux styles de NeverSink, placé devant votre filtre
+  habituel.
 - **Prix à l'écran** : quand des objets tombent, une pastille avec leur prix s'affiche à côté
   de leur nom, sans rien presser.
 
@@ -60,19 +61,28 @@ les modificateurs cochés sauf un, et le dit dans la fenêtre.
 À chaque lancement, l'outil écrit `poe2-prix.filter` dans `Documents\My Games\Path of Exile 2`
 avec les cours du moment. Choisissez ce filtre dans les options du jeu.
 
+Les paliers reprennent les styles de NeverSink, son et rayon compris :
+
 | Palier | Prix | Étiquette |
 |---|---|---|
-| Haut | 1 div et plus | la plus grande, texte rouge sur fond blanc, son, rayon rouge, étoile sur la minicarte |
-| Fort | 20 ex et plus | texte blanc sur fond orange, son, rayon orange passager, cercle sur la minicarte |
-| Moyen | 2 ex et plus | texte foncé sur fond jaune |
+| S | 100 ex et plus | la plus grande, rouge sur blanc, son, rayon rouge, étoile rouge sur la minicarte |
+| A | de 15 à 100 ex | blanc sur saumon, son, rayon rouge, cercle rouge sur la minicarte |
+| B | de 5 à 15 ex | noir sur saumon, son, rayon jaune, cercle jaune |
+| C | de 2 à 5 ex | noir sur orange, son, rayon blanc, cercle jaune |
 
-- Les uniques gardent leur couleur de texte. Au sol, un unique non identifié ne montre que sa
-  base : son palier est celui de l'unique le plus cher de cette base (fond blanc, brun ou
-  noir, rayon brun pour les deux premiers paliers).
-- Les gemmes non taillées ont un palier par niveau.
-- Tout le reste vient de votre filtre habituel, recopié tel quel après nos blocs : clic droit
-  sur l'icône, **Filtre de marché**, **Filtre de base**, puis choisissez-le parmi les fichiers
-  `.filter` du dossier. Avec **Aucun**, les autres objets s'affichent comme sans filtre.
+- Un tas compte pour son prix entier : un Chaos Orb seul (11 ex) est en B, un tas de dix en S.
+- Un objet ne reçoit un bloc à nous que si son prix le classe plus haut que NeverSink : il
+  n'est jamais montré moins fort qu'il ne l'est chez NeverSink. Un objet que NeverSink cache
+  réapparaît s'il vaut 2 ex ou plus.
+- Au sol, un unique non identifié ne montre que sa base : son palier est celui de l'unique le
+  plus cher de cette base, aux styles d'uniques de NeverSink.
+- Les gemmes non taillées ont un palier par niveau de gemme.
+- Tout le reste vient de votre filtre habituel, recopié tel quel après nos blocs. Au premier
+  lancement, l'outil prend celui que le jeu utilise, filtres suivis sur le site compris
+  (NeverSink, par exemple) ; si le jeu utilise déjà `poe2-prix`, il prend le filtre modifié
+  en dernier, et le dit dans une bulle. Pour en changer : clic droit sur l'icône, **Filtre de
+  marché**, **Filtre de base**. Avec **Aucun**, les autres objets s'affichent comme sans
+  filtre.
 - **Mettre à jour le filtre** le réécrit avec les cours du moment. Le jeu ne relit pas un
   filtre tout seul : rechoisissez-le ensuite dans les options du jeu.
 - **Ouvrir le dossier des filtres** ouvre `Documents\My Games\Path of Exile 2`.
@@ -91,9 +101,13 @@ fourchette).
 - Tant que l'image reste immobile, il relit au plus une fois par seconde, pour les objets qui
   viennent de tomber. Au premier mouvement, les pastilles disparaissent ; elles reviennent à
   l'arrêt.
+- La pastille prend les couleurs du palier de son prix, comme l'étiquette du filtre : rouge
+  sur blanc avec un halo qui pulse à partir de 100 ex, puis saumon et orange ; sombre sous
+  2 ex. Elle apparaît d'un petit bond.
 - Ont une pastille : les objets empilables connus de poe.ninja (monnaies, fragments, runes,
-  essences, gemmes non taillées…), au prix exact, et les uniques non identifiés, à la
-  fourchette des uniques de leur base, seulement si l'étiquette a la couleur des uniques.
+  essences, gemmes non taillées…), au prix exact (d'un seul objet), et les uniques non
+  identifiés, à la fourchette des uniques de leur base, seulement si l'étiquette a l'allure
+  d'un unique (la couleur du jeu, ou un style d'unique de NeverSink).
 - N'ont pas de pastille : les rares, les magiques et les objets normaux (leur prix dépend de
   modificateurs qui ne se voient pas au sol : Ctrl+C une fois ramassés), et tout nom mal lu
   ou douteux.
@@ -140,6 +154,10 @@ lecture.
   calibrage que vous demandez sont enregistrées.
 - La couche des pastilles ne prend jamais le focus, laisse passer tous les clics, et
   n'apparaît pas dans les captures d'écran : ni sur vos captures, ni dans vos vidéos.
+- Journal de diagnostic : lancé avec la variable d'environnement `POE2_PRIX_LOG` (chemin d'un
+  fichier), l'outil y note toutes les 5 s le mouvement de l'image et le nombre de lectures,
+  et pour chaque lecture les noms trouvés dans la liste des prix. Le reste du texte de
+  l'écran n'y est jamais écrit.
 
 ### Risque accepté
 
@@ -156,13 +174,14 @@ enregistrement des copies, dossier des réglages. Le fichier est
 
 ```json
 {
+  "version": 2,
   "league": "Conquerors of Wraeclast",
   "percent": 85,
   "contact": "",
   "saveSamples": false,
   "screenPrices": true,
   "minBadgeEx": 1,
-  "baseFilter": ""
+  "baseFilter": "OnlineFilters/ER174xSj"
 }
 ```
 
@@ -173,7 +192,9 @@ enregistrement des copies, dossier des réglages. Le fichier est
   de git), utile pour ajouter des cas aux tests.
 - `screenPrices` : prix à l'écran allumés ou non.
 - `minBadgeEx` : seuil des pastilles en exalts (`1`, `5` ou `20`), ou `"div"` pour 1 div.
-- `baseFilter` : votre filtre, recopié après nos blocs (vide : aucun).
+- `baseFilter` : votre filtre, recopié après nos blocs : un fichier du dossier des filtres,
+  `OnlineFilters/<id>` pour un filtre suivi sur le site ; `""` : aucun ; `null` : pas encore
+  choisi, l'outil prendra celui du jeu.
 
 Les données de référence (libellés des modificateurs, bases) sont gardées un jour dans
 `%APPDATA%\poe2-prix\cache`, les cours de poe.ninja trente minutes, les icônes des monnaies
