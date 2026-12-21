@@ -158,7 +158,7 @@ test('recheck with a criterion switched off sends a new search without it', asyn
   const crit = states.at(-1).criteria.find((c) => c.label.startsWith('+143 to Evasion'));
   await checker.recheck({ toggled: { [crit.key]: false } });
   const body = JSON.parse(api.calls.at(-2).init.body);
-  assert.equal(body.query.stats[0].filters.length, 5);
+  assert.equal(body.query.stats[0].filters.length, 4);
   assert.equal(states.at(-1).criteria.find((c) => c.key === crit.key).enabled, false);
 });
 
@@ -172,5 +172,39 @@ test('API errors are reported in French', async () => {
   const { checker, states } = setup({ fetch });
   await checker.check(fixture('rare-with-implicit'));
   assert.equal(states.at(-1).phase, 'error');
-  assert.equal(states.at(-1).message, "L'API d'échange refuse cette recherche : Invalid query");
+  assert.equal(states.at(-1).message, "L'API d'échange refuse cette recherche\u00a0: Invalid query");
+});
+
+test('no listing with every criterion: one second search with any N-1 modifiers, never a third', async () => {
+  const bodies = [];
+  const h = headers({});
+  const fetch = async (url, init) => {
+    if (url.includes('/search/')) {
+      const body = JSON.parse(init.body);
+      bodies.push(body);
+      const relaxed = body.query.stats?.[0].type === 'count';
+      return { ok: true, status: 200, headers: h, json: async () => ({ id: `Q${bodies.length}`, total: relaxed ? 1 : 0, result: relaxed ? ['a'] : [] }) };
+    }
+    return { ok: true, status: 200, headers: h, json: async () => ({ result: [listing('a', 2, 'exalted')] }) };
+  };
+  const { checker, states } = setup({ fetch });
+  await checker.check(fixture('rare-with-implicit'));
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[1].query.stats[0].type, 'count');
+  const result = states.at(-1);
+  assert.deepEqual(result.relaxed, { atLeast: 4, of: 5 });
+  assert.equal(result.median, '2 ex');
+  assert.match(result.url, /\/Q2$/);
+});
+
+test('still nothing after the second search: no third one', async () => {
+  let searches = 0;
+  const fetch = async () => {
+    searches += 1;
+    return { ok: true, status: 200, headers: headers({}), json: async () => ({ id: 'Q', total: 0, result: [] }) };
+  };
+  const { checker, states } = setup({ fetch });
+  await checker.check(fixture('rare-with-implicit'));
+  assert.equal(searches, 2);
+  assert.equal(states.at(-1).total, 0);
 });

@@ -174,6 +174,19 @@ prix croissant.
   la pile, ce qui épargne les limites de débit.
 - **Waystone ou tablette** : la base, le palier et les modificateurs, comme un rare.
 
+Ajouté après l'essai réel du 21 décembre 2026, où un anneau à six modificateurs et un
+plastron ne trouvaient aucune annonce :
+
+- Sont proposés mais **décochés d'office** : l'implicite d'une arme ou d'une armure (il vient
+  avec la base, qui n'est pas fixée), les modificateurs de remplissage (rayon de lumière,
+  seuil d'étourdissement, exigences d'attributs), les dégâts locaux d'une arme (déjà
+  comptés par le DPS), les runes et les compétences accordées.
+- **Seconde recherche, une seule** : si aucune annonce n'a tous les critères cochés, le
+  client relance une fois en demandant N-1 des N modificateurs (groupe `count` de l'API).
+  La fenêtre le dit : « Aucune annonce avec tous les critères. Ici, au moins 4 des 5
+  modificateurs cochés. » Jamais de troisième recherche.
+- Une valeur de 1 garde un minimum de 1 (« une flèche supplémentaire » à 85 % donnerait 0).
+
 ### Client de l'API et limites de débit
 
 - Une file d'attente par politique (`trade-search-request-limit`,
@@ -210,7 +223,8 @@ Une fenêtre sans bordure, transparente autour du cadre, toujours au premier pla
 près de la souris et gardée dans l'écran. Elle prend le focus à l'ouverture (sans quoi
 Échap irait au jeu et ouvrirait son menu), et se ferme avec Échap, par la croix, ou dès
 qu'on clique dans le jeu. Le joueur vient de faire Ctrl+C dans son inventaire, donc perdre
-le focus du jeu une seconde ne gêne pas.
+le focus du jeu une seconde ne gêne pas. Elle se ferme aussi quand la souris s'en éloigne de plus de
+150 pixels, vers l'objet suivant ou le jeu.
 
 Limite connue : recopier exactement le même objet ne change pas le presse-papiers, donc ne
 rouvre pas la fenêtre. L'icône près de l'horloge offre « Revoir le dernier objet ».
@@ -229,6 +243,8 @@ L'outil n'écrit jamais dans le presse-papiers pour contourner cette limite.
 │ (5 annonces)                                         │
 └ Conquerors of Wraeclast · API prête ────────────────┘
 ```
+
+Le nom du vendeur ne prend pas de colonne : il apparaît au survol de la ligne.
 
 Pendant une attente : « Limite de l'API, recherche dans 7 s ». En cas d'erreur réseau :
 un message court et le bouton « Relancer ».

@@ -17,7 +17,10 @@ function isAbort(e) {
 
 export function friendlyError(e) {
   if (e?.name === 'ApiError') {
-    if (e.status === 400) return `L'API d'échange refuse cette recherche : ${e.message}`;
+    if (e.status === 400 && /Unknown item base type/i.test(e.message)) {
+      return "Le site d'échange ne connaît pas ce type d'objet. A-t-il été renommé ou retiré du jeu\u00a0?";
+    }
+    if (e.status === 400) return `L'API d'échange refuse cette recherche\u00a0: ${e.message}`;
     if (e.status === 429) return "L'API d'échange limite les recherches. Réessayez dans une minute.";
     if (e.status >= 500) return "L'API d'échange ne répond pas correctement pour le moment.";
     return `L'API d'échange a répondu ${e.message}`;
@@ -108,24 +111,17 @@ export function createChecker({ trade, getBook, getIndex, getBaseTypes, getSetti
     };
     emit({ ...view, phase: 'loading' });
 
-    const key = JSON.stringify([settings.league, plan.body]);
-    const cached = cache.get(key);
-    let data;
-    if (cached && now() - cached.at < CACHE_MS) {
-      data = cached.data;
-    } else {
-      const signal = cur.controller.signal;
-      const onWait = (ms) => emit({ ...view, phase: 'waiting', waitMs: ms });
-      const search = await trade.search(settings.league, plan.body, { signal, onWait });
-      const ids = (search.result ?? []).slice(0, LISTINGS_TO_READ);
-      const listings = [];
-      for (let i = 0; i < ids.length; i += 10) {
-        listings.push(...(await trade.fetchListings(search.id, ids.slice(i, i + 10), { signal, onWait })));
-      }
-      data = { queryId: search.id, total: search.total ?? 0, listings };
-      cache.set(key, { at: now(), data });
+    const signal = cur.controller.signal;
+    const onWait = (ms) => emit({ ...view, phase: 'waiting', waitMs: ms });
+    let data = await searchAndRead(settings.league, plan.body, { signal, onWait });
+    let relaxed = null;
+    if (data.total === 0 && plan.relaxed) {
+      // One second search, never more: any N-1 of the N modifiers.
+      relaxed = { atLeast: plan.relaxed.atLeast, of: plan.relaxed.of };
+      emit({ ...view, phase: 'loading', relaxed });
+      data = await searchAndRead(settings.league, plan.relaxed.body, { signal, onWait });
     }
-    if (cur.controller.signal.aborted) return;
+    if (signal.aborted) return;
 
     const book = await safeBook();
     const s = summarize(data.listings, book);
@@ -133,6 +129,7 @@ export function createChecker({ trade, getBook, getIndex, getBaseTypes, getSetti
       ...view,
       phase: 'result',
       source: 'trade',
+      relaxed,
       total: data.total,
       read: s.count,
       priced: s.priced,
@@ -148,6 +145,21 @@ export function createChecker({ trade, getBook, getIndex, getBaseTypes, getSetti
       })),
       url: tradeSiteUrl(settings.league, data.queryId),
     });
+  }
+
+  async function searchAndRead(league, body, { signal, onWait }) {
+    const key = JSON.stringify([league, body]);
+    const cached = cache.get(key);
+    if (cached && now() - cached.at < CACHE_MS) return cached.data;
+    const search = await trade.search(league, body, { signal, onWait });
+    const ids = (search.result ?? []).slice(0, LISTINGS_TO_READ);
+    const listings = [];
+    for (let i = 0; i < ids.length; i += 10) {
+      listings.push(...(await trade.fetchListings(search.id, ids.slice(i, i + 10), { signal, onWait })));
+    }
+    const data = { queryId: search.id, total: search.total ?? 0, listings };
+    cache.set(key, { at: now(), data });
+    return data;
   }
 
   return {

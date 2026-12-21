@@ -8,6 +8,10 @@ import { matchMod } from './stats.js';
 const WEAPON_DPS_MODS =
   /^(#% increased Physical Damage|Adds # to # (Physical|Fire|Cold|Lightning) Damage|#% increased Attack Speed)$/;
 
+// Filler modifiers that rarely move a price: offered, but switched off by default so that a
+// rare item with six modifiers still finds comparable listings.
+const FILLER_MODS = /^(#% increased Light Radius|# to Stun Threshold|#% reduced Attribute Requirements|#% increased Attribute Requirements)$/;
+
 const SOURCE_LABEL = {
   implicit: 'implicite',
   rune: 'augment',
@@ -23,7 +27,11 @@ export function boundFor(value, percent) {
   const p = percent / 100;
   const decimals = Number.isInteger(value) ? 0 : 1;
   const f = 10 ** decimals;
-  if (value >= 0) return { min: Math.floor(value * p * f) / f };
+  if (value >= 0) {
+    const min = Math.floor(value * p * f) / f;
+    // "fires an additional Arrow" is 1: a minimum of 0 would not filter anything.
+    return { min: value >= 1 && decimals === 0 ? Math.max(1, min) : min };
+  }
   return { max: Math.ceil(value * p * f) / f };
 }
 
@@ -35,8 +43,8 @@ function avg([a, b]) {
   return (a + b) / 2;
 }
 
-function round(n) {
-  return Math.round(n * 10) / 10;
+function frNumber(n) {
+  return n.toLocaleString('fr-BE', { maximumFractionDigits: 1 });
 }
 
 /**
@@ -130,7 +138,7 @@ function propertyCriteria(item, category, percent) {
     dps.forEach((d, i) => {
       out.push({
         key: d.key,
-        label: `${d.label} (${round(d.value)})`,
+        label: `${d.label} (${frNumber(d.value)})`,
         ...boundFor(Math.floor(d.value), percent),
         filter: ['equipment_filters', d.key],
         enabled: i === 0,
@@ -164,7 +172,11 @@ function modCriteria(item, index, { category, percent, defaultOn }) {
     }
     const apiText = m.text.replace(/ \(Local\)$/, '');
     const covered = (isWeapon && WEAPON_DPS_MODS.test(apiText)) || (isArmour && m.local);
-    const enabled = defaultOn && !covered && mod.source !== 'rune' && mod.source !== 'skill';
+    const filler = FILLER_MODS.test(apiText);
+    // Weapon and armour implicits come with the base, and the base is not fixed by default.
+    const baseImplicit = mod.source === 'implicit' && local;
+    const enabled =
+      defaultOn && !covered && !filler && !baseImplicit && mod.source !== 'rune' && mod.source !== 'skill';
     const c = { key: `mod:${i}`, label, statId: m.id, enabled };
     if (m.option !== undefined) c.option = m.option;
     else if (m.value != null) Object.assign(c, boundFor(m.value, percent));
@@ -177,10 +189,14 @@ function tradePlan(item, { title, base, criteria, toggled, percent, fixBase, can
   const final = criteria.map((c) =>
     c.unmatched || !(c.key in toggled) ? c : { ...c, enabled: Boolean(toggled[c.key]) },
   );
+  const enabledStats = final.filter((c) => c.enabled && c.statId).length;
+  const atLeast = enabledStats >= 2 ? enabledStats - 1 : null;
   return {
     kind: 'trade',
     title,
     body: buildTradeBody(base, final),
+    // Second chance when nothing matches every criterion: any N-1 of the N modifiers.
+    relaxed: atLeast ? { atLeast, of: enabledStats, body: buildTradeBody(base, final, { atLeast }) } : null,
     criteria: final,
     percent,
     fixBase: Boolean(fixBase),
@@ -192,8 +208,11 @@ function numberOrString(v) {
   return /^\d+$/.test(String(v)) ? Number(v) : v;
 }
 
-/** Build the JSON body of POST /api/trade2/search/poe2/{league}. */
-export function buildTradeBody(base, criteria) {
+/**
+ * Build the JSON body of POST /api/trade2/search/poe2/{league}.
+ * With `atLeast`, modifiers form a "count" group: listings need only that many of them.
+ */
+export function buildTradeBody(base, criteria, { atLeast } = {}) {
   const query = { status: { option: 'online' } };
   if (base.name) query.name = base.name;
   if (base.type) query.type = base.type;
@@ -217,7 +236,11 @@ export function buildTradeBody(base, criteria) {
     if (c.statId) stats.push({ id: c.statId, value, disabled: false });
     else if (c.filter) set(c.filter[0], c.filter[1], value);
   }
-  if (stats.length) query.stats = [{ type: 'and', filters: stats }];
+  if (stats.length) {
+    query.stats = atLeast
+      ? [{ type: 'count', value: { min: atLeast }, filters: stats }]
+      : [{ type: 'and', filters: stats }];
+  }
   if (Object.keys(filters).length) query.filters = filters;
   return { query, sort: { price: 'asc' } };
 }

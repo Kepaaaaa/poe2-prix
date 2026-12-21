@@ -29,14 +29,16 @@ test('rare ring: category, non-unique, every mod at 85 %', () => {
   assert.deepEqual(p.body.sort, { price: 'asc' });
   const evasion = statFilters(p).find((f) => f.id === 'explicit.stat_2144192055');
   assert.deepEqual(evasion.value, { min: 121 });
-  assert.equal(statFilters(p).length, 6);
+  assert.equal(statFilters(p).length, 5);
+  const light = p.criteria.find((c) => c.label.startsWith('5% increased Light Radius'));
+  assert.equal(light.enabled, false, 'filler mods are offered but switched off');
 });
 
 test('a switched-off criterion leaves the search body', () => {
   const p = plan('rare-with-implicit');
   const key = p.criteria.find((c) => c.statId === 'explicit.stat_2144192055').key;
   const off = plan('rare-with-implicit', { toggled: { [key]: false } });
-  assert.equal(statFilters(off).length, 5);
+  assert.equal(statFilters(off).length, 4);
   assert.ok(!statFilters(off).some((f) => f.id === 'explicit.stat_2144192055'));
 });
 
@@ -129,4 +131,28 @@ test('waystone: base (with its tier) fixed by default', () => {
 test('buildTradeBody leaves out stats when nothing is enabled', () => {
   const body = buildTradeBody({ type: 'Exalted Orb' }, [{ key: 'x', statId: 'a', min: 1, enabled: false }]);
   assert.deepEqual(body, { query: { status: { option: 'online' }, type: 'Exalted Orb' }, sort: { price: 'asc' } });
+});
+
+test('a value of 1 keeps a minimum of 1', () => {
+  assert.deepEqual(boundFor(1, 85), { min: 1 });
+  assert.deepEqual(boundFor(0.5, 85), { min: 0.4 });
+});
+
+test('weapon implicits come with the base: switched off by default', () => {
+  const p = plan('bow-three-augments');
+  const implicit = p.criteria.find((c) => c.label.startsWith('50% reduced Projectile Range'));
+  assert.equal(implicit.enabled, false);
+  assert.match(p.criteria.find((c) => c.key === 'edps').label, /\(88,3\)$/);
+});
+
+test('relaxed body asks for any N-1 of the N enabled modifiers', () => {
+  const p = plan('rare-with-implicit');
+  assert.equal(p.relaxed.of, 5);
+  assert.equal(p.relaxed.atLeast, 4);
+  const group = p.relaxed.body.query.stats[0];
+  assert.equal(group.type, 'count');
+  assert.deepEqual(group.value, { min: 4 });
+  assert.equal(group.filters.length, 5);
+  assert.deepEqual(p.relaxed.body.query.filters, p.body.query.filters);
+  assert.equal(plan('mageblood').relaxed, null, 'nothing to relax without enabled modifiers');
 });
