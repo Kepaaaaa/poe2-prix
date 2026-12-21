@@ -1,0 +1,9 @@
+node_modules/
+dist/
+out/
+# Item texts captured by the "save copies" setting: personal, kept out of git
+samples/
+# Cached GGG / poe.ninja data
+cache/
+*.log
+.env
