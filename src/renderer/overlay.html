@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <title>PoE2 Prix</title>
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+  <main id="panel" class="panel">
+    <header class="head">
+      <h1 id="title" class="title">PoE2 Prix</h1>
+      <button id="close" class="close" type="button" aria-label="Fermer" title="Fermer (Échap)">×</button>
+    </header>
+    <section id="summary" class="summary"></section>
+    <section id="criteria" class="criteria"></section>
+    <div id="controls" class="controls" hidden>
+      <label class="percent">Minimum <input id="percent" type="number" min="50" max="100" step="5"> %</label>
+      <label id="fixBaseLabel" class="fixbase"><input id="fixBase" type="checkbox"> Même base</label>
+      <button id="recheck" class="recheck" type="button">Relancer</button>
+    </div>
+    <section id="rows" class="rows"></section>
+    <footer class="foot">
+      <span id="status" class="status"></span>
+      <button id="site" class="site" type="button" hidden>Voir sur le site</button>
+    </footer>
+  </main>
+  <script src="overlay.js"></script>
+</body>
+</html>
