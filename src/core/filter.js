@@ -1,50 +1,97 @@
 // Loot filter generated from market prices: our blocks first, then the player's own filter.
 // The game applies the first block that matches, so our styles win for valuable items and
-// the base filter decides for everything else.
+// the base filter decides for everything else. Under NeverSink's filter, an item gets a block
+// of ours only where today's price ranks it higher than NeverSink does: never lower.
+
+import { readBaseTiers } from './base-tiers.js';
 
 export const FILTER_FILE = 'poe2-prix.filter';
 
-/** Unique items keep this text colour: the screen reader recognises unique labels by it. */
-export const UNIQUE_TEXT = [175, 96, 37];
+const TIERS = ['top', 'high', 'mid', 'low'];
+// NeverSink's own scale, in Exalted Orbs: its S tier starts near 100 ex, a near 15, b near 5.
+const TIER_EX = { top: 100, high: 15, mid: 5, low: 2 };
+const TIER_RANK = { top: 4, high: 3, mid: 2, low: 1 }; // as base-tiers.js ranks NeverSink's
+const MAX_STACK = 5000; // larger stacks are not looked at
 
-const TIERS = ['top', 'high', 'mid'];
-const TOP_DIVINE = 1;
-const HIGH_EX = 20;
-const MID_EX = 2;
+// NeverSink's PoE2 styles: currency tiers S, A, B and C, unique tiers 1, 2, 3 and its lowest shown
+// one. A player used to NeverSink sees and hears the same thing, tiered on today's prices.
+// A style without border or background keeps the game's own.
+const NEVERSINK_S = {
+  text: [255, 0, 0], border: [255, 0, 0], bg: [255, 255, 255], size: 45,
+  effects: ['PlayAlertSound 6 300', 'PlayEffect Red', 'MinimapIcon 0 Red Star'],
+};
 
 const STACKABLE_STYLE = {
-  top: {
-    text: [200, 20, 30], bg: [255, 255, 255], border: [200, 20, 30], size: 45,
-    effects: ['PlayAlertSound 6 300', 'PlayEffect Red', 'MinimapIcon 0 Red Star'],
-  },
+  top: NEVERSINK_S,
   high: {
-    text: [255, 255, 255], bg: [217, 101, 28], border: [255, 178, 122], size: 42,
-    effects: ['PlayAlertSound 2 200', 'PlayEffect Orange Temp', 'MinimapIcon 1 Orange Circle'],
+    text: [255, 255, 255], border: [255, 255, 255], bg: [245, 105, 90], size: 45,
+    effects: ['PlayAlertSound 1 300', 'PlayEffect Red', 'MinimapIcon 0 Red Circle'],
   },
-  mid: { text: [58, 42, 0], bg: [227, 193, 78], border: [255, 240, 176], size: 38, effects: [] },
+  mid: {
+    text: [0, 0, 0], border: [0, 0, 0], bg: [245, 105, 90], size: 42,
+    effects: ['PlayAlertSound 2 300', 'PlayEffect Yellow', 'MinimapIcon 1 Yellow Circle'],
+  },
+  low: {
+    text: [0, 0, 0], border: [0, 0, 0], bg: [245, 139, 87], size: 42,
+    effects: ['PlayAlertSound 2 300', 'PlayEffect White', 'MinimapIcon 1 Yellow Circle'],
+  },
 };
 
 const UNIQUE_STYLE = {
-  top: {
-    text: UNIQUE_TEXT, bg: [255, 255, 255], border: UNIQUE_TEXT, size: 45,
-    effects: ['PlayAlertSound 6 300', 'PlayEffect Brown', 'MinimapIcon 0 Brown Star'],
-  },
+  top: NEVERSINK_S,
   high: {
-    text: UNIQUE_TEXT, bg: [30, 15, 5], border: UNIQUE_TEXT, size: 42,
-    effects: ['PlayAlertSound 2 200', 'PlayEffect Brown Temp', 'MinimapIcon 1 Brown Circle'],
+    text: [255, 255, 255], border: [255, 255, 255], bg: [188, 96, 37], size: 45,
+    effects: ['PlayAlertSound 1 300', 'PlayEffect Red', 'MinimapIcon 0 Yellow Star'],
   },
-  mid: { text: UNIQUE_TEXT, bg: [0, 0, 0], border: UNIQUE_TEXT, size: 38, effects: [] },
+  mid: {
+    text: [188, 96, 37], border: [188, 96, 37], bg: [53, 13, 13], size: 42,
+    effects: ['PlayAlertSound 3 300', 'PlayEffect Brown', 'MinimapIcon 1 Brown Star'],
+  },
+  low: {
+    text: [188, 96, 37], border: null, bg: null, size: 40,
+    effects: ['PlayAlertSound 3 300', 'PlayEffect Brown', 'MinimapIcon 2 Brown Star'],
+  },
 };
 
-/** "top" from 1 div, "high" from 20 ex, "mid" from 2 ex, null below. */
+const tierOfEx = (ex) => TIERS.find((t) => ex >= TIER_EX[t]) ?? null;
+
+/** "top" from 100 ex, "high" from 15 ex, "mid" from 5 ex, "low" from 2 ex, null below. */
 export function tierFor(divine, exaltedPerDivine) {
-  if (!(divine > 0)) return null;
-  if (divine >= TOP_DIVINE) return 'top';
-  if (!(exaltedPerDivine > 0)) return null;
-  const ex = divine * exaltedPerDivine;
-  if (ex >= HIGH_EX) return 'high';
-  if (ex >= MID_EX) return 'mid';
-  return null;
+  if (!(divine > 0) || !(exaltedPerDivine > 0)) return null;
+  return tierOfEx(divine * exaltedPerDivine);
+}
+
+/** Our tier where it ranks above the base filter's, null where the base filter does as well. */
+const raise = (tier, baseRank) => (tier && TIER_RANK[tier] > baseRank ? tier : null);
+
+/**
+ * Stack sizes from 1 cut where a tier changes: ours, the stack's price crossing a threshold,
+ * and the base filter's, at its own stack conditions. Each range keeps one tier.
+ * @returns {Array<{tier:string, from:number, to:number}>} to is Infinity for the last range
+ */
+function stackRanges(unitEx, rankAt, baseBreaks) {
+  const points = new Set([1, ...baseBreaks]);
+  for (const t of TIERS) points.add(Math.ceil(TIER_EX[t] / unitEx - 1e-9));
+  const sorted = [...points].filter((n) => n >= 1 && n <= MAX_STACK).sort((a, b) => a - b);
+  const ranges = [];
+  sorted.forEach((from, i) => {
+    const to = i + 1 < sorted.length ? sorted[i + 1] - 1 : Infinity;
+    const tier = raise(tierOfEx(unitEx * from), rankAt(from));
+    const last = ranges.at(-1);
+    if (last && last.tier === tier) last.to = to;
+    else ranges.push({ tier, from, to });
+  });
+  return ranges.filter((r) => r.tier);
+}
+
+function stackConditions(from, to) {
+  return [...(from > 1 ? [`StackSize >= ${from}`] : []), ...(to < Infinity ? [`StackSize <= ${to}`] : [])];
+}
+
+function stackLabel(from, to) {
+  if (from === 1 && to === Infinity) return '';
+  if (to === Infinity) return `, tas de ${from} et plus`;
+  return from === to ? `, tas de ${from}` : `, tas de ${from} à ${to}`;
 }
 
 const rgba = ([r, g, b]) => `${r} ${g} ${b} 255`;
@@ -56,8 +103,8 @@ function block(comment, conditions, style) {
     ...conditions,
     `SetFontSize ${style.size}`,
     `SetTextColor ${rgba(style.text)}`,
-    `SetBorderColor ${rgba(style.border)}`,
-    `SetBackgroundColor ${rgba(style.bg)}`,
+    ...(style.border ? [`SetBorderColor ${rgba(style.border)}`] : []),
+    ...(style.bg ? [`SetBackgroundColor ${rgba(style.bg)}`] : []),
     ...style.effects,
   ].join('\n\t');
 }
@@ -78,30 +125,43 @@ export function buildFilter(market, { league, date = new Date(), baseText = '', 
   const rate = market.exaltedPerDivine;
   const usable = (name) => typeof name === 'string' && name.length > 0 && !name.includes('"')
     && (!knownBases || knownBases.has(name));
-  const plain = { top: [], high: [], mid: [] };
-  const gems = { top: [], high: [], mid: [] };
-  const uniques = { top: [], high: [], mid: [] };
+  const base = readBaseTiers(baseText);
+  const baseItem = (name, options) => base?.forItem(name, options) ?? { rankAt: () => 0, stackBreaks: [] };
+  const byTier = () => Object.fromEntries(TIERS.map((t) => [t, []]));
+  const plain = byTier(); // [{from, to, names}]
+  const gems = byTier();
+  const uniques = byTier();
 
+  const stacks = new Map(); // "tier from to" -> names
   for (const s of market.stackables) {
-    const tier = tierFor(s.divine, rate);
-    if (!tier) continue;
+    if (!(s.divine > 0) || !(rate > 0)) continue;
     if (s.base && s.level) {
-      if (usable(s.base)) gems[tier].push(s);
+      const tier = raise(tierFor(s.divine, rate), baseItem(s.base, { gemLevel: s.level }).rankAt(1));
+      if (tier && usable(s.base)) gems[tier].push(s);
     } else if (usable(s.name)) {
-      plain[tier].push(s.name);
+      const item = baseItem(s.name);
+      for (const { tier, from, to } of stackRanges(s.divine * rate, item.rankAt, item.stackBreaks)) {
+        const key = `${tier} ${from} ${to}`;
+        if (!stacks.has(key)) stacks.set(key, { tier, from, to, names: [] });
+        stacks.get(key).names.push(s.name);
+      }
     }
   }
+  for (const range of stacks.values()) plain[range.tier].push(range);
   for (const u of market.uniqueBases) {
-    const tier = tierFor(u.max, rate);
+    const tier = raise(tierFor(u.max, rate), baseItem(u.base, { unique: true }).rankAt(1));
     if (tier && usable(u.base)) uniques[tier].push(u.base);
   }
 
   const blocks = [];
   for (const tier of TIERS) {
-    if (plain[tier].length) blocks.push(block(tier, [`BaseType == ${quoted(plain[tier])}`], STACKABLE_STYLE[tier]));
+    for (const { from, to, names } of plain[tier].sort((a, b) => a.from - b.from)) {
+      const conditions = [`BaseType == ${quoted(names)}`, ...stackConditions(from, to)];
+      blocks.push(block(`${tier}${stackLabel(from, to)}`, conditions, STACKABLE_STYLE[tier]));
+    }
     const sortedGems = gems[tier].sort((a, b) => a.base.localeCompare(b.base) || a.level - b.level);
     for (const g of sortedGems) {
-      blocks.push(block(`${tier} gemme`, [`BaseType == "${g.base}"`, `ItemLevel == ${g.level}`], STACKABLE_STYLE[tier]));
+      blocks.push(block(`${tier} gemme`, [`BaseType == "${g.base}"`, `GemLevel == ${g.level}`], STACKABLE_STYLE[tier]));
     }
     if (uniques[tier].length) {
       blocks.push(block(`unique ${tier}`, ['Rarity Unique', `BaseType == ${quoted(uniques[tier])}`], UNIQUE_STYLE[tier]));
@@ -111,7 +171,9 @@ export function buildFilter(market, { league, date = new Date(), baseText = '', 
   const header = [
     `# poe2-prix : filtre de marché, ligue ${league}, prix du ${stamp(date)}`,
     '# Fichier réécrit par poe2-prix à chaque mise à jour : ne le modifiez pas.',
-    '# Paliers : 1 div et plus, de 20 ex à 1 div, de 2 à 20 ex. En dessous, le filtre de base décide.',
+    '# Paliers aux styles de NeverSink : 100 ex et plus, de 15 à 100 ex, de 5 à 15 ex, de 2 à 5 ex,',
+    '# prix du tas entier. Un objet ne figure ici que si NeverSink le montre moins fort que son prix.',
+    '# Pour tout le reste, le filtre de base décide.',
   ].join('\n');
 
   let out = `${header}\n\n${blocks.join('\n\n')}\n`;

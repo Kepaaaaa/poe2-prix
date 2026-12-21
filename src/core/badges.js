@@ -1,12 +1,15 @@
 // Price badges beside the names read on screen: what they say, and where they go.
 
-import { UNIQUE_TEXT } from './filter.js';
 import { findNames } from './labels.js';
 
-export { UNIQUE_TEXT };
+/** The game's own text colour for unique items. */
+export const UNIQUE_TEXT = [175, 96, 37];
+const UNIQUE_BACKGROUND = [188, 96, 37]; // NeverSink's (and our filter's) unique tier 2
+const WHITE = [255, 255, 255];
 
 const GAP_PX = 8; // between the name and its badge, in image pixels
-const UNIQUE_COLOUR_DISTANCE = 45;
+const COLOUR_DISTANCE = 45;
+const BACKGROUND_DISTANCE = 50;
 const TEXT_SHARE = 0.15; // share of the box's pixels taken as text: those farthest from the background
 
 function number(value) {
@@ -32,9 +35,18 @@ export function badgeMaxEx(entry, exaltedPerDivine) {
   return (entry.kind === 'uniqueBase' ? entry.max : entry.divine) * exaltedPerDivine;
 }
 
-export function isUniqueColour([r, g, b]) {
-  const [ur, ug, ub] = UNIQUE_TEXT;
-  return Math.hypot(r - ur, g - ug, b - ub) <= UNIQUE_COLOUR_DISTANCE;
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/**
+ * Whether a label is a unique item's: in the game's colour (as NeverSink's tiers 3 and 4), on the
+ * unique background (its tier 2, and bases with several uniques), or red on white (its tier 1).
+ * A rare of the same base looks otherwise.
+ */
+export function isUniqueLabel({ text, bg }) {
+  if (distance(text, UNIQUE_TEXT) <= COLOUR_DISTANCE) return true;
+  if (distance(bg, UNIQUE_BACKGROUND) <= BACKGROUND_DISTANCE) return true;
+  const red = text[0] - Math.max(text[1], text[2]) >= 80; // the screen's colours blur thin text
+  return red && distance(bg, WHITE) <= BACKGROUND_DISTANCE;
 }
 
 const median = (values) => {
@@ -43,12 +55,13 @@ const median = (values) => {
 };
 
 /**
- * Colour of the text in a box: the background is the median colour, the text is the average
+ * Colours of a label in a box: the background is the median colour, the text is the average
  * of the pixels farthest from it.
  * @param {Uint8ClampedArray|Uint8Array} rgba
  * @param {{x:number, y:number, w:number, h:number}} box image pixels
+ * @returns {{text:number[], bg:number[]}}
  */
-export function labelTextColour(rgba, width, box) {
+export function labelColours(rgba, width, box) {
   const height = Math.floor(rgba.length / 4 / width);
   const x0 = Math.max(0, Math.floor(box.x));
   const y0 = Math.max(0, Math.floor(box.y));
@@ -65,14 +78,14 @@ export function labelTextColour(rgba, width, box) {
       b.push(rgba[i + 2]);
     }
   }
-  if (!r.length) return [0, 0, 0];
+  if (!r.length) return { text: [0, 0, 0], bg: [0, 0, 0] };
   const bg = [median(r), median(g), median(b)];
   const far = r
     .map((_, i) => ({ i, d: Math.hypot(r[i] - bg[0], g[i] - bg[1], b[i] - bg[2]) }))
     .sort((p, q) => q.d - p.d)
     .slice(0, Math.max(1, Math.round(r.length * TEXT_SHARE)));
   const mean = (channel) => far.reduce((sum, p) => sum + channel[p.i], 0) / far.length;
-  return [mean(r), mean(g), mean(b)];
+  return { text: [mean(r), mean(g), mean(b)], bg };
 }
 
 /**
@@ -94,8 +107,8 @@ export function planBadges(lines, dict, frame, { exaltedPerDivine, minEx }) {
       const x1 = Math.max(...span.map((w) => w[1] + w[3]));
       const y1 = Math.max(...span.map((w) => w[2] + w[4]));
       if (entry.kind === 'uniqueBase') {
-        const colour = labelTextColour(frame.rgba, frame.width, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
-        if (!isUniqueColour(colour)) continue;
+        const colours = labelColours(frame.rgba, frame.width, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+        if (!isUniqueLabel(colours)) continue;
       }
       badges.push({ x: x1 + GAP_PX, y: (y0 + y1) / 2, h: y1 - y0, ...formatBadge(entry, exaltedPerDivine) });
     }

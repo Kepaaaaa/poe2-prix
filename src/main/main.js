@@ -20,7 +20,9 @@ import { buildFilter } from '../core/filter.js';
 import { cachedJson } from '../core/cache.js';
 import { createChecker } from '../core/checker.js';
 import { loadSettings, saveSettings } from './settings.js';
-import { filtersDir, listBaseFilters, writeFilterFile } from './filter-file.js';
+import {
+  filtersDir, gameFilterChoice, listBaseFilters, resolveBaseFilter, writeFilterFile,
+} from './filter-file.js';
 import { bgraFromRgba } from '../core/image.js';
 import { ScreenHelper } from './screen-helper.js';
 import { createScreenPrices } from './screen-prices.js';
@@ -173,10 +175,25 @@ function balloon(content) {
 
 async function refreshBaseFilters() {
   const list = await listBaseFilters(filterDir);
-  if (list.join('\n') !== baseFilters.join('\n')) {
+  if (JSON.stringify(list) !== JSON.stringify(baseFilters)) {
     baseFilters = list;
     updateTrayMenu();
   }
+  return list;
+}
+
+/**
+ * A base never chosen takes the filter the game uses now (NeverSink, for most), or the one changed
+ * last when the game already uses ours, and keeps it. Returns whether it took one.
+ */
+async function adoptGameFilter(filters) {
+  if (settings.baseFilter != null) return false;
+  const base = resolveBaseFilter(null, filters, await gameFilterChoice(filterDir));
+  if (!base) return false; // no other filter in the folder: ask again next time
+  settings = { ...settings, baseFilter: base };
+  saveSettings(settingsFile, settings);
+  updateTrayMenu();
+  return true;
 }
 
 /** Writes our loot filter in the game's folder. A failure always shows a balloon, a success when asked. */
@@ -184,28 +201,29 @@ async function regenerateFilter({ notify = false } = {}) {
   try {
     const market = await getMarket();
     const knownBases = await getBaseTypes().catch(() => undefined);
+    const filters = await refreshBaseFilters();
+    const adopted = await adoptGameFilter(filters);
+    const baseFile = settings.baseFilter || '';
+    const baseName = filters.find((f) => f.file === baseFile)?.name ?? baseFile;
     let baseText = '';
     let baseMissing = false;
-    if (settings.baseFilter) {
+    if (baseFile) {
       try {
-        baseText = await readFile(path.join(filterDir, settings.baseFilter), 'utf8');
+        baseText = await readFile(path.join(filterDir, baseFile), 'utf8');
       } catch {
         baseMissing = true;
       }
     }
-    const text = buildFilter(market, {
-      league: settings.league,
-      baseText,
-      baseName: settings.baseFilter,
-      knownBases,
-    });
+    const text = buildFilter(market, { league: settings.league, baseText, baseName, knownBases });
     const file = await writeFilterFile(filterDir, text);
     debugLog(`[filter] written ${file}`);
-    refreshBaseFilters().catch(() => {});
     if (baseMissing) {
-      balloon(`Filtre écrit sans « ${settings.baseFilter} », introuvable dans le dossier des filtres.`);
+      balloon(`Filtre écrit sans « ${baseName} », introuvable dans le dossier des filtres.`);
+    } else if (adopted) {
+      balloon(`Sous les prix, le filtre ${baseName} et ses couleurs et sons. `
+        + 'Rechoisissez poe2-prix dans les options du jeu pour le recharger.');
     } else if (notify) {
-      balloon("Filtre mis à jour. Rechargez-le dans le jeu : Options, Jeu, Filtre d'objets.");
+      balloon('Filtre mis à jour. Rechoisissez-le dans les options du jeu pour le recharger.');
     }
   } catch (e) {
     console.error('[filter]', e);
@@ -345,6 +363,7 @@ function setupScreenPrices() {
     background: scene?.dataUrl ?? null,
     stayHidden: Boolean(scene && captureFile),
     onDrawn: scene && captureFile ? saveScene : undefined,
+    log: debugLog,
   });
   screenPrices = createScreenPrices({
     helper: scene
@@ -478,10 +497,10 @@ function updateTrayMenu() {
               click: () => updateSettings({ baseFilter: '' }),
             },
             ...baseFilters.map((f) => ({
-              label: f.replaceAll('&', '&&'),
+              label: f.name.replaceAll('&', '&&'),
               type: 'radio',
-              checked: f === settings.baseFilter,
-              click: () => updateSettings({ baseFilter: f }),
+              checked: f.file === settings.baseFilter,
+              click: () => updateSettings({ baseFilter: f.file }),
             })),
           ],
         },

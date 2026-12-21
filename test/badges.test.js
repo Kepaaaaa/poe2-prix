@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  UNIQUE_TEXT, badgeMaxEx, formatBadge, isUniqueColour, labelTextColour, planBadges, toDip,
+  UNIQUE_TEXT, badgeMaxEx, formatBadge, isUniqueLabel, labelColours, planBadges, toDip,
 } from '../src/core/badges.js';
 import { badgeArea, badgeFont } from '../src/core/badges.js';
 import { buildDictionary } from '../src/core/labels.js';
@@ -16,10 +16,12 @@ const dict = buildDictionary({
 });
 const opts = { exaltedPerDivine: 300, minEx: 1 };
 
-/** A dark image with text-coloured stripes inside `box`: one column in three. */
-function frameWithText(colour, box, width = 300, height = 60) {
+const DARK = [12, 10, 8];
+
+/** An image of the background colour with text-coloured stripes inside `box`: one column in three. */
+function frameWithText(colour, box, { bg = DARK, width = 300, height = 60 } = {}) {
   const rgba = new Uint8ClampedArray(width * height * 4);
-  for (let i = 0; i < width * height; i++) rgba.set([12, 10, 8, 255], i * 4);
+  for (let i = 0; i < width * height; i++) rgba.set([...bg, 255], i * 4);
   for (let y = box.y; y < box.y + box.h; y++) {
     for (let x = box.x; x < box.x + box.w; x += 3) rgba.set([...colour, 255], (y * width + x) * 4);
   }
@@ -58,19 +60,38 @@ test('below the threshold nothing is shown', () => {
   assert.equal(planBadges([line], dict, frame, opts).length, 1);
 });
 
+const near = (actual, expected) => actual.every((v, i) => Math.abs(v - expected[i]) <= 3);
+
 test('the text colour is told from the background', () => {
-  const frame = frameWithText(UNIQUE_TEXT, sceptreBox);
-  const [r, g, b] = labelTextColour(frame.rgba, frame.width, sceptreBox);
-  assert.ok(Math.abs(r - 175) <= 3 && Math.abs(g - 96) <= 3 && Math.abs(b - 37) <= 3, `${r} ${g} ${b}`);
-  assert.equal(isUniqueColour([170, 100, 40]), true);
-  assert.equal(isUniqueColour([255, 255, 119]), false);
+  const frame = frameWithText([255, 255, 255], sceptreBox, { bg: [188, 96, 37] });
+  const { text, bg } = labelColours(frame.rgba, frame.width, sceptreBox);
+  assert.ok(near(text, [255, 255, 255]), `${text}`);
+  assert.ok(near(bg, [188, 96, 37]), `${bg}`);
 });
 
-test('a base type needs the unique colour', () => {
+test("unique labels: the game's colour and the unique styles of NeverSink's tiers", () => {
+  assert.equal(isUniqueLabel({ text: [170, 100, 40], bg: DARK }), true); // the game's, tiers 3 and 4
+  assert.equal(isUniqueLabel({ text: [188, 96, 37], bg: [53, 13, 13] }), true); // tier 3
+  assert.equal(isUniqueLabel({ text: [255, 255, 255], bg: [188, 96, 37] }), true); // tier 2
+  assert.equal(isUniqueLabel({ text: [0, 0, 0], bg: [190, 100, 40] }), true); // several uniques on the base
+  assert.equal(isUniqueLabel({ text: [225, 70, 70], bg: [250, 250, 250] }), true); // tier 1, red on white
+});
+
+test('other labels are not unique ones', () => {
+  assert.equal(isUniqueLabel({ text: [255, 255, 119], bg: DARK }), false); // a rare
+  assert.equal(isUniqueLabel({ text: [200, 200, 200], bg: DARK }), false); // a normal item
+  assert.equal(isUniqueLabel({ text: [255, 255, 255], bg: [245, 105, 90] }), false); // currency a
+  assert.equal(isUniqueLabel({ text: [0, 0, 0], bg: [245, 139, 87] }), false); // currency c
+  assert.equal(isUniqueLabel({ text: [0, 0, 0], bg: [250, 250, 250] }), false); // black on white
+});
+
+test('a base type needs a unique label', () => {
   const rare = planBadges([sceptreLine], dict, frameWithText([255, 255, 119], sceptreBox), opts);
   assert.equal(rare.length, 0);
   const unique = planBadges([sceptreLine], dict, frameWithText(UNIQUE_TEXT, sceptreBox), opts);
   assert.deepEqual(unique.map((b) => b.text), ['57–198']);
+  const tier2 = planBadges([sceptreLine], dict, frameWithText([255, 255, 255], sceptreBox, { bg: [188, 96, 37] }), opts);
+  assert.deepEqual(tier2.map((b) => b.text), ['57–198']);
 });
 
 test('badge sits right of the name, centered', () => {
