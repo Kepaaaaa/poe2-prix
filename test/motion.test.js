@@ -68,3 +68,9 @@ function createMotionGateAfter(thumb) {
   gate.push(thumb);
   return gate;
 }
+
+test('a thumbnail can skip pixels to go faster on large screens', () => {
+  const gray = Uint8Array.from([0, 100, 10, 110, 200, 50, 210, 60, 20, 120, 30, 130, 220, 70, 230, 80]);
+  assert.deepEqual([...thumbnail(gray, 4, 4, 2, 2, 2)], [0, 10, 20, 30]);
+  assert.deepEqual([...thumbnail(gray, 4, 4, 2, 2)], [88, 98, 108, 118]);
+});

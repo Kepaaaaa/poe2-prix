@@ -112,3 +112,22 @@ export function toDip(badge, scaleFactor, origin = { x: 0, y: 0 }) {
     h: badge.h / scaleFactor,
   };
 }
+
+/** Text size of a badge, from the height of the line read (both in the same pixels). */
+export const BADGE_FONT_RATIO = 1.6;
+export const MIN_BADGE_FONT = 18;
+
+export function badgeFont(lineHeight) {
+  return Math.round(Math.max(MIN_BADGE_FONT, BADGE_FONT_RATIO * lineHeight));
+}
+
+/**
+ * The rectangle a badge takes once drawn, a little generously: value, icon, padding and border.
+ * In the badge's own pixels.
+ */
+export function badgeArea(badge) {
+  const font = badgeFont(badge.h);
+  const w = (badge.text.length * 0.65 + 2.6) * font + 8;
+  const h = 1.8 * font;
+  return { x: badge.x - 4, y: badge.y - h / 2, w, h };
+}

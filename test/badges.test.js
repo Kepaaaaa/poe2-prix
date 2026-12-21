@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   UNIQUE_TEXT, badgeMaxEx, formatBadge, isUniqueColour, labelTextColour, planBadges, toDip,
 } from '../src/core/badges.js';
+import { badgeArea, badgeFont } from '../src/core/badges.js';
 import { buildDictionary } from '../src/core/labels.js';
 
 const st = (divine) => ({ kind: 'stackable', divine });
@@ -81,4 +82,16 @@ test('badge sits right of the name, centered', () => {
 test('coordinates are divided by the scale factor', () => {
   const badge = { x: 150, y: 90, h: 30, text: '4,3', unit: 'ex' };
   assert.deepEqual(toDip(badge, 1.5, { x: 10, y: 20 }), { x: 110, y: 80, h: 20, text: '4,3', unit: 'ex' });
+});
+
+test('badge text is 1.6 times the height of the line read, 18 px at least', () => {
+  assert.equal(badgeFont(20), 32);
+  assert.equal(badgeFont(8), 18);
+});
+
+test('the area of a badge covers its text and its icon', () => {
+  const area = badgeArea({ x: 100, y: 50, h: 20, text: '57–200', unit: 'ex' });
+  const font = 32;
+  assert.ok(area.x <= 100 && area.x + area.w >= 100 + (6 * 0.6 + 1.1 + 0.9) * font, JSON.stringify(area));
+  assert.ok(area.y <= 50 - 0.7 * font && area.y + area.h >= 50 + 0.7 * font, JSON.stringify(area));
 });

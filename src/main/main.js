@@ -1,5 +1,7 @@
-// Electron main process: watches the clipboard, shows the overlay, owns the tray icon.
-// It never sends input to the game, never reads its memory and never writes the clipboard.
+// Electron main process: watches the clipboard, shows the overlay, writes the market loot filter,
+// shows prices beside the names on screen, owns the tray icon. It never sends input to the game,
+// never reads its memory and never writes the clipboard. The screen is read only while the game is
+// in front, and no image is kept, except those the player saves for calibration.
 
 import { app, BrowserWindow, Menu, Tray, clipboard, ipcMain, nativeImage, screen, shell } from 'electron';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,6 +21,10 @@ import { cachedJson } from '../core/cache.js';
 import { createChecker } from '../core/checker.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { filtersDir, listBaseFilters, writeFilterFile } from './filter-file.js';
+import { bgraFromRgba } from '../core/image.js';
+import { ScreenHelper } from './screen-helper.js';
+import { createScreenPrices } from './screen-prices.js';
+import { createBadgeLayer, createImageCapture, createScreenCapture, loadIcons } from './screen-windows.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DAY = 24 * 60 * 60 * 1000;
@@ -27,6 +33,9 @@ const CLIPBOARD_POLL_MS = 250;
 const CURSOR_POLL_MS = 200;
 const CLOSE_DISTANCE_PX = 150;
 const OVERLAY_WIDTH = 440;
+const SAMPLE_DELAY_MS = 5000;
+const SCENE_TIMEOUT_MS = 120000;
+const BADGE_THRESHOLDS = [[1, '1 ex'], [5, '5 ex'], [20, '20 ex'], ['div', '1 div']];
 const KNOWN_LEAGUES = ['Conquerors of Wraeclast', 'HC Conquerors of Wraeclast', 'Standard', 'Hardcore'];
 
 // POE2_PRIX_HOME=<dir> runs a separate copy (own settings, cache and single-instance lock)
@@ -42,8 +51,11 @@ const filterDir = process.env.POE2_PRIX_FILTER_DIR || filtersDir(app.getPath('do
 
 // For checks without the game: POE2_PRIX_TEST_ITEM=<file> prices that file at startup,
 // POE2_PRIX_CAPTURE=<png> saves the overlay once a result is shown, then quits.
+// POE2_PRIX_SCREEN_TEST=<png> reads that image as if the game showed it; with POE2_PRIX_CAPTURE,
+// the badges are drawn on it off screen and saved there, then the tool quits.
 const testItemFile = process.env.POE2_PRIX_TEST_ITEM;
 const captureFile = process.env.POE2_PRIX_CAPTURE;
+const screenTestFile = process.env.POE2_PRIX_SCREEN_TEST;
 
 if (!app.requestSingleInstanceLock()) {
   app.exit(0); // another copy is running: it reopens its last result (second-instance)
@@ -63,6 +75,9 @@ let lastState = null;
 let leagues = KNOWN_LEAGUES;
 let cursorTimer = null;
 let baseFilters = [];
+let screenPrices = null;
+let badgeLayer = null;
+let lastMarket = null;
 
 function memo(load, maxAgeMs) {
   let value = null;
@@ -107,9 +122,12 @@ async function getMarket() {
   const book = await getBook();
   const uniques = await getUniques().catch((e) => {
     console.error('[uniques]', e);
-    return [];
+    return null;
   });
-  return buildMarket(book, uniques);
+  if (lastMarket?.book !== book || lastMarket?.uniques !== uniques) {
+    lastMarket = { book, uniques, market: buildMarket(book, uniques ?? []) }; // rebuilt when prices change
+  }
+  return lastMarket.market;
 }
 
 const logFile = process.env.POE2_PRIX_LOG;
@@ -137,6 +155,7 @@ const checker = createChecker({
 function updateSettings(changes) {
   const leagueChanged = changes.league && changes.league !== settings.league;
   const filterChanged = leagueChanged || ('baseFilter' in changes && changes.baseFilter !== settings.baseFilter);
+  const screenChanged = 'screenPrices' in changes && changes.screenPrices !== settings.screenPrices;
   settings = { ...settings, ...changes };
   saveSettings(settingsFile, settings);
   if (leagueChanged) {
@@ -145,6 +164,7 @@ function updateSettings(changes) {
   }
   updateTrayMenu();
   if (filterChanged) regenerateFilter({ notify: true });
+  if (screenChanged) screenPrices?.setEnabled(settings.screenPrices).catch((e) => console.error('[screen]', e));
 }
 
 function balloon(content) {
@@ -282,6 +302,84 @@ function saveSample(text) {
   }
 }
 
+/** Calibration: the game's area as it is now, saved in samples/ (the tool keeps no other image). */
+async function saveScreenSample() {
+  try {
+    const frame = await screenPrices?.snapshot();
+    if (!frame) {
+      balloon("Aucune image enregistrée : le jeu n'était pas au premier plan.");
+      return;
+    }
+    const bgra = bgraFromRgba(frame.rgba);
+    const image = nativeImage.createFromBitmap(Buffer.from(bgra.buffer, bgra.byteOffset, bgra.byteLength), {
+      width: frame.width,
+      height: frame.height,
+    });
+    mkdirSync(samplesDir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    writeFileSync(path.join(samplesDir, `ecran-${stamp}.png`), image.toPNG());
+    balloon('Image du jeu enregistrée dans le dossier samples du projet.');
+  } catch (e) {
+    console.error('[samples]', e);
+    balloon(`Image non enregistrée : ${e.message}`);
+  }
+}
+
+/** Check without the game: the scene with its badges, saved once, then the tool quits. */
+let sceneSaved = false;
+async function saveScene(count) {
+  if (sceneSaved) return;
+  sceneSaved = true;
+  debugLog(`[screen] scene drawn with ${count} badges`);
+  await new Promise((r) => setTimeout(r, 300));
+  const image = await badgeLayer.capture();
+  writeFileSync(captureFile, image.toPNG());
+  app.quit();
+}
+
+function setupScreenPrices() {
+  const helper = new ScreenHelper({ tempFile: path.join(app.getPath('temp'), `poe2-prix-${process.pid}.gray`) });
+  const scene = screenTestFile ? createImageCapture(screenTestFile) : null;
+  badgeLayer = createBadgeLayer({
+    here,
+    background: scene?.dataUrl ?? null,
+    stayHidden: Boolean(scene && captureFile),
+    onDrawn: scene && captureFile ? saveScene : undefined,
+  });
+  screenPrices = createScreenPrices({
+    helper: scene
+      ? {
+          start: () => helper.start(),
+          stop: () => helper.stop(),
+          ocr: (...args) => helper.ocr(...args),
+          game: async () => scene.game,
+        }
+      : helper,
+    getMarket,
+    getSettings: () => settings,
+    capture: scene ?? createScreenCapture({ here, log: debugLog }),
+    badges: badgeLayer,
+    notify: balloon,
+    onDisabled: () => updateSettings({ screenPrices: false }),
+    log: debugLog,
+  });
+  getMarket()
+    .then((market) => loadIcons(market.icons, path.join(cacheDir, 'icons'), ua))
+    .then((icons) => badgeLayer.setIcons(icons))
+    .catch((e) => debugLog(`[screen] icons: ${e.message}`));
+  if (scene) {
+    screenPrices.start();
+    if (captureFile) {
+      setTimeout(() => {
+        debugLog('[screen] no badges drawn in time');
+        app.exit(1);
+      }, SCENE_TIMEOUT_MS);
+    }
+  } else if (settings.screenPrices) {
+    screenPrices.start();
+  }
+}
+
 function onItemCopied(text) {
   if (settings.saveSamples) saveSample(text);
   showOverlay();
@@ -398,6 +496,27 @@ function updateTrayMenu() {
       ],
     },
     {
+      label: "Prix à l'écran",
+      type: 'checkbox',
+      checked: settings.screenPrices,
+      click: (item) => updateSettings({ screenPrices: item.checked }),
+    },
+    {
+      label: 'Prix affichés à partir de',
+      submenu: BADGE_THRESHOLDS.map(([value, label]) => ({
+        label,
+        type: 'radio',
+        checked: settings.minBadgeEx === value,
+        click: () => updateSettings({ minBadgeEx: value }),
+      })),
+    },
+    {
+      label: 'Enregistrer une image dans 5 s',
+      enabled: settings.screenPrices,
+      click: () => setTimeout(saveScreenSample, SAMPLE_DELAY_MS),
+    },
+    { type: 'separator' },
+    {
       label: 'Enregistrer les copies dans samples',
       type: 'checkbox',
       checked: settings.saveSamples,
@@ -458,6 +577,14 @@ app.on('second-instance', () => {
 app.on('window-all-closed', () => {
   // Stay in the tray.
 });
+let stopping = false;
+app.on('before-quit', (event) => {
+  if (stopping || !screenPrices) return;
+  stopping = true;
+  event.preventDefault();
+  const done = new Promise((r) => setTimeout(r, 2000));
+  Promise.race([screenPrices.stop(), done]).finally(() => app.quit()); // ends the helper, deletes its image
+});
 
 app.whenReady().then(() => {
   createOverlay();
@@ -472,6 +599,7 @@ app.whenReady().then(() => {
   refreshBaseFilters().catch(() => {});
   regenerateFilter();
   tray.on('mouse-enter', () => refreshBaseFilters().catch(() => {}));
+  setupScreenPrices();
 
   if (testItemFile) {
     overlay.webContents.once('did-finish-load', () => onItemCopied(readFileSync(testItemFile, 'utf8')));
