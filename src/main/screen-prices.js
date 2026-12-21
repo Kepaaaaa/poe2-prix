@@ -2,17 +2,23 @@
 // the names on it and show a badge beside each priced one. No Electron here: the capture, the
 // badge layer and the screen helper are passed in.
 import { badgeArea, planBadges } from '../core/badges.js';
-import { buildDictionary } from '../core/labels.js';
+import { buildDictionary, findNames } from '../core/labels.js';
 import { createMotionGate } from '../core/motion.js';
 
 const POLL_MS = 1000;
 const READ_EVERY_MS = 1000;
+const SUMMARY_MS = 5000; // how often the log sums up the picture's motion and the reads
 const THUMB_W = 160;
 const THUMB_H = 90;
 
 /** How much to enlarge a frame before reading it: labels are smaller on small screens. */
 export function ocrScale(height) {
   return Math.min(2, Math.max(1, 1620 / height));
+}
+
+/** The priced names found in the lines read, for the log: names from the price list, never the screen's other text. */
+function namesIn(lines, dict) {
+  return lines.flatMap((l) => findNames((l.words ?? []).map((w) => w[0]), dict).map((m) => m.entry.name));
 }
 
 /** Where a badge sits, in thumbnail pixels: change there is our own drawing, not the game's. */
@@ -61,6 +67,21 @@ export function createScreenPrices({
   let masks = [];
   let captureFailed = false;
   const dictionaries = new WeakMap();
+  let stats = null;
+  let statsSince = now();
+
+  function count(key, value = 1) {
+    stats ??= { thumbs: 0, moving: 0, stable: 0, maxDifference: 0, reads: 0, dropped: 0, failed: 0 };
+    if (key === 'difference') stats.maxDifference = Math.max(stats.maxDifference, value);
+    else stats[key] += value;
+    if (now() - statsSince < SUMMARY_MS) return;
+    const s = stats;
+    log(`[screen] ${Math.round((now() - statsSince) / 1000)} s: ${s.thumbs} images, ${s.moving} moving, `
+      + `${s.stable} still, change up to ${s.maxDifference.toFixed(1)}; ${s.reads} reads, `
+      + `${s.dropped} dropped for motion, ${s.failed} failed`);
+    stats = null;
+    statsSince = now();
+  }
 
   function dictionaryFor(market) {
     let dict = dictionaries.get(market);
@@ -130,7 +151,11 @@ export function createScreenPrices({
       const market = await getMarket();
       const scale = ocrScale(frame.height);
       const { lines } = await helper.ocr(frame.gray, frame.width, frame.height, { scale });
-      if (started !== generation || !enabled || !target) return;
+      count('reads');
+      if (started !== generation || !enabled || !target) {
+        count('dropped');
+        return;
+      }
       const setting = getSettings().minBadgeEx;
       const minEx = setting === 'div' ? market.exaltedPerDivine : Number(setting) || 1;
       const list = planBadges(lines, dictionaryFor(market), frame, { exaltedPerDivine: market.exaltedPerDivine, minEx });
@@ -138,8 +163,10 @@ export function createScreenPrices({
       masks = list.map((b) => maskOf(b, frame));
       await badges.show(list, frame, target);
       if (started !== generation) hideBadges(); // moved while they were being drawn
-      log(`[screen] ${lines.length} lines read, ${list.length} badges`);
+      log(`[screen] ${frame.width}x${frame.height}: ${lines.length} lines read, ${list.length} badges; `
+        + `names: ${namesIn(lines, dictionaryFor(market)).join(', ') || 'none'}`);
     } catch (e) {
+      count('failed');
       log(`[screen] read failed: ${e.message}`);
     } finally {
       reading = false;
@@ -154,6 +181,9 @@ export function createScreenPrices({
   capture.onThumb((thumb) => {
     if (!enabled || !target) return;
     const state = gate.push(thumb, masks);
+    count('thumbs');
+    count('difference', gate.difference);
+    if (state === 'moving' || state === 'stable') count(state);
     if (state === 'moving') {
       generation += 1;
       if (shown) hideBadges();

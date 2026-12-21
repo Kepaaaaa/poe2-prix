@@ -179,7 +179,7 @@ export function createImageCapture(file) {
  * and is left out of screen captures. With `background` (a check without the game) it covers that
  * image instead of the game; `stayHidden` keeps it off the screen.
  */
-export function createBadgeLayer({ here, background = null, stayHidden = false, onDrawn = () => {} }) {
+export function createBadgeLayer({ here, background = null, stayHidden = false, onDrawn = () => {}, log = () => {} }) {
   let win = null;
   let loaded = null;
   let icons = null;
@@ -242,6 +242,10 @@ export function createBadgeLayer({ here, background = null, stayHidden = false, 
       if (stayHidden) return;
       if (badges.length) win.showInactive();
       else win.hide();
+      if (badges.length) {
+        log(`[screen] layer: ${badges.length} badges, visible ${win.isVisible()}, `
+          + `on top ${win.isAlwaysOnTop()}, bounds ${JSON.stringify(win.getBounds())}`);
+      }
     },
     clear() {
       if (!win || win.isDestroyed()) return;

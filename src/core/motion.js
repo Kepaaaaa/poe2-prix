@@ -32,7 +32,12 @@ export function thumbnail(gray, width, height, tw = 160, th = 90, step = 1) {
 export function createMotionGate({ threshold = 6, stableFrames = 2, width = 160 } = {}) {
   let previous = null;
   let still = 0;
+  let difference = 0;
   return {
+    /** Mean change between the last two thumbnails, in grey levels. */
+    get difference() {
+      return difference;
+    },
     /** @param {Array<{x, y, w, h}>} masks thumbnail rectangles left out, such as the badges shown */
     push(thumb, masks = []) {
       const before = previous;
@@ -57,7 +62,8 @@ export function createMotionGate({ threshold = 6, stableFrames = 2, width = 160 
         sum += Math.abs(thumb[k] - before[k]);
         n += 1;
       }
-      if (n && sum / n > threshold) {
+      difference = n ? sum / n : 0;
+      if (difference > threshold) {
         still = 0;
         return 'moving';
       }
