@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('capture', {
   onStop: (callback) => ipcRenderer.on('capture-stop', () => callback()),
   onGrab: (callback) => ipcRenderer.on('capture-grab', (_event, id) => callback(id)),
   started: (session, error) => ipcRenderer.send('capture-started', session, error ?? null),
-  thumb: (bytes) => ipcRenderer.send('capture-thumb', bytes),
+  thumb: (bytes, seq) => ipcRenderer.send('capture-thumb', bytes, seq),
   ended: (session) => ipcRenderer.send('capture-ended', session),
   frame: (id, frame) => ipcRenderer.send('capture-frame', id, frame),
 });

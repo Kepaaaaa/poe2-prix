@@ -93,14 +93,20 @@ base.
 ## Prix à l'écran
 
 Quand la fenêtre du jeu est au premier plan, l'outil regarde la zone du jeu, dix images par
-seconde au plus. Dès que l'image ne bouge plus (le personnage s'arrête), il lit les noms des
-étiquettes au sol et pose à côté de chacune une pastille : le prix et l'icône de la monnaie,
-en divines à partir de 1 div, sinon en exalts (« 4,2 », « 221 », « 57–201 » pour une
-fourchette).
+seconde au plus. Une fois par seconde, il lit les noms des étiquettes au sol et pose à côté
+de chacune une pastille : le prix et l'icône de la monnaie, en divines à partir de 1 div,
+sinon en exalts (« 4,2 », « 221 », « 57–201 » pour une fourchette).
 
-- Tant que l'image reste immobile, il relit au plus une fois par seconde, pour les objets qui
-  viennent de tomber. Au premier mouvement, les pastilles disparaissent ; elles reviennent à
-  l'arrêt.
+- Les pastilles suivent le décor quand le personnage marche : d'une image à l'autre, l'outil
+  mesure de combien la scène a glissé (un peu plus en bas de l'écran qu'en haut, la vue étant
+  inclinée), sans compter l'interface qui reste en place (globes, barre de sorts, minicarte,
+  liste des quêtes), et déplace chaque pastille d'autant. La lecture continue pendant la
+  marche : une lecture faite en route est placée là où le décor est arrivé entre-temps.
+- Une pastille relue au même endroit reste telle quelle ; un objet ramassé perd la sienne à
+  la lecture suivante.
+- Quand l'image change sans que la caméra l'explique (nouvelle zone, écran de chargement,
+  inventaire ouvert, grand sort), les pastilles disparaissent et reviennent à la lecture
+  suivante.
 - La pastille prend les couleurs du palier de son prix, comme l'étiquette du filtre : rouge
   sur blanc avec un halo qui pulse à partir de 100 ex, puis saumon et orange ; sombre sous
   2 ex. Elle apparaît d'un petit bond.
@@ -157,8 +163,10 @@ lecture.
 - La couche des pastilles ne prend jamais le focus, laisse passer tous les clics, et
   n'apparaît pas dans les captures d'écran : ni sur vos captures, ni dans vos vidéos.
 - Journal de diagnostic : lancé avec la variable d'environnement `POE2_PRIX_LOG` (chemin d'un
-  fichier), l'outil y note toutes les 5 s le mouvement de l'image et le nombre de lectures,
-  et pour chaque lecture les noms trouvés dans la liste des prix. Le reste du texte de
+  fichier), l'outil y note toutes les 5 s le mouvement de l'image (images immobiles,
+  déplacées, perdues, vitesse du décor, temps de calcul) et le nombre de lectures ; pour
+  chaque lecture, sa durée, les noms trouvés dans la liste des prix, et de combien de pixels
+  se trompaient les pastilles déplacées depuis la lecture d'avant. Le reste du texte de
   l'écran n'y est jamais écrit.
 
 ### Risque accepté
@@ -252,7 +260,7 @@ $env:POE2_PRIX_HOME = "$env:TEMP\poe2-prix-essai"; $env:POE2_PRIX_FILTER_DIR = "
 
 | Dossier | Contenu |
 |---|---|
-| `src/core` | analyse du texte copié, correspondance des modificateurs, construction des recherches, limites de débit, clients de l'API et de poe.ninja, statistiques de prix ; marché, filtre, reconnaissance des noms, pastilles, détection du mouvement |
+| `src/core` | analyse du texte copié, correspondance des modificateurs, construction des recherches, limites de débit, clients de l'API et de poe.ninja, statistiques de prix ; marché, filtre, reconnaissance des noms, pastilles, suivi du décor d'une image à l'autre |
 | `src/main` | processus Electron : presse-papiers, fenêtres, icône, réglages, écriture du filtre ; programme d'aide PowerShell (jeu au premier plan, lecture de texte), capture et couche des pastilles |
 | `src/renderer` | la fenêtre des prix, la page de capture (cachée) et la couche des pastilles |
 | `scripts` | dessin des images d'essai |

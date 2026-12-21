@@ -35,6 +35,10 @@ body {
   text-shadow: 0 1px 2px #000;
   transform-origin: left center;
   animation: badge-pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  /* The scene moves under the badges ten times a second: each step is a glide, not a jump. */
+  transition:
+    left 100ms linear,
+    top 100ms linear;
 }
 
 @keyframes badge-pop {
@@ -107,6 +111,7 @@ body {
 /* A check over a picture is captured hidden, where animations stand still: badges at rest. */
 .scene .badge {
   animation: none;
+  transition: none;
 }
 
 .scene .badge.tier-top {

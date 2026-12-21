@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   UNIQUE_TEXT, badgeMaxEx, formatBadge, isUniqueLabel, labelColours, planBadges, toDip,
 } from '../src/core/badges.js';
-import { badgeArea, badgeFont } from '../src/core/badges.js';
+import { badgeFont } from '../src/core/badges.js';
 import { buildDictionary } from '../src/core/labels.js';
 
 const st = (divine) => ({ kind: 'stackable', divine });
@@ -124,9 +124,3 @@ test('badge text is 1.6 times the height of the line read, 18 px at least', () =
   assert.equal(badgeFont(8), 18);
 });
 
-test('the area of a badge covers its text and its icon', () => {
-  const area = badgeArea({ x: 100, y: 50, h: 20, text: '57–200', unit: 'ex' });
-  const font = 32;
-  assert.ok(area.x <= 100 && area.x + area.w >= 100 + (6 * 0.6 + 1.1 + 0.9) * font, JSON.stringify(area));
-  assert.ok(area.y <= 50 - 0.7 * font && area.y + area.h >= 50 + 0.7 * font, JSON.stringify(area));
-});

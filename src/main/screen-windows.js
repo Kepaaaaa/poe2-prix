@@ -103,7 +103,7 @@ export function createScreenCapture({ here, log = () => {}, findSource = sourceF
 
   const fromPage = (e) => win && !win.isDestroyed() && e.sender === win.webContents;
   ipcMain.on('capture-started', (e, id, error) => fromPage(e) && answer(`start ${id}`, error));
-  ipcMain.on('capture-thumb', (e, bytes) => fromPage(e) && thumbCallback(bytes));
+  ipcMain.on('capture-thumb', (e, bytes, seq) => fromPage(e) && thumbCallback(bytes, seq));
   ipcMain.on('capture-frame', (e, id, frame) => fromPage(e) && answer(`grab ${id}`, frame));
   ipcMain.on('capture-ended', (e, id) => fromPage(e) && id === session && endedCallback());
 
@@ -143,7 +143,7 @@ export function createScreenCapture({ here, log = () => {}, findSource = sourceF
   };
 }
 
-/** A still image in place of the screen, as if the game showed it, for checks without the game. */
+/** A still image in place of the screen, as if the game showed it, for checks without the game: one picture, number 1. */
 export function createImageCapture(file) {
   const image = nativeImage.createFromPath(file);
   if (image.isEmpty()) throw new Error(`image illisible : ${file}`);
@@ -158,14 +158,14 @@ export function createImageCapture(file) {
     dataUrl: image.toDataURL(),
     async start() {
       clearInterval(timer);
-      timer = setInterval(() => thumbCallback(thumb), 1000 / MAX_FPS);
+      timer = setInterval(() => thumbCallback(thumb, 1), 1000 / MAX_FPS);
     },
     stop() {
       clearInterval(timer);
       timer = null;
     },
     async grab() {
-      return { gray, rgba, width, height };
+      return { gray, rgba, width, height, seq: 1 };
     },
     onThumb(callback) {
       thumbCallback = callback;
@@ -183,6 +183,7 @@ export function createBadgeLayer({ here, background = null, stayHidden = false, 
   let win = null;
   let loaded = null;
   let icons = null;
+  let lastCount = 0;
 
   function ensure() {
     if (win && !win.isDestroyed()) return loaded;
@@ -225,7 +226,11 @@ export function createBadgeLayer({ here, background = null, stayHidden = false, 
   });
 
   return {
-    /** list in the frame's pixels; rect: the game's area in physical screen pixels. */
+    /**
+     * list in the frame's pixels, each badge with an id (the same id: the same badge, moved or
+     * not); frame: the frame's size; rect: the game's area in physical screen pixels. Called on
+     * every picture while the scene moves: the page moves the badges, it does not draw them again.
+     */
     async show(list, frame, rect) {
       await ensure();
       const bounds = background
@@ -237,19 +242,31 @@ export function createBadgeLayer({ here, background = null, stayHidden = false, 
       const badges = list.map((badge) => {
         const dip = toDip(badge, ratio);
         return {
-          x: Math.round(dip.x), y: Math.round(dip.y), font: badgeFont(dip.h), text: dip.text, unit: dip.unit, tier: dip.tier,
+          id: badge.id,
+          x: Math.round(dip.x),
+          y: Math.round(dip.y),
+          font: badgeFont(dip.h),
+          text: dip.text,
+          unit: dip.unit,
+          tier: dip.tier,
         };
       });
       win.webContents.send('badges', badges);
+      const changed = badges.length !== lastCount;
+      lastCount = badges.length;
       if (stayHidden) return;
-      if (badges.length) win.showInactive();
-      else win.hide();
-      if (badges.length) {
+      if (!badges.length) {
+        win.hide();
+        return;
+      }
+      if (changed || !win.isVisible()) win.showInactive(); // not on every move: once per new set
+      if (changed) {
         log(`[screen] layer: ${badges.length} badges, visible ${win.isVisible()}, `
           + `on top ${win.isAlwaysOnTop()}, bounds ${JSON.stringify(win.getBounds())}`);
       }
     },
     clear() {
+      lastCount = 0;
       if (!win || win.isDestroyed()) return;
       win.webContents.send('badges', []);
       if (!stayHidden) win.hide();

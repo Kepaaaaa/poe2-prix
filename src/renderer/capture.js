@@ -1,8 +1,9 @@
 // Hidden page that watches the screen holding the game, 10 images a second at most. For each image
 // it sends a 160 × 90 grey thumbnail of the game's area; when the main process asks, it sends that
 // area whole, grey (the stream's Y plane) and RGBA. Only the latest image is kept, none once stopped.
+// Images are numbered, and a thumbnail and a grabbed area carry the number of their image.
 // The stream gives no image while the screen does not change: the last thumbnail is then sent
-// again at the same pace, so that a still screen is seen as still.
+// again at the same pace, with the same number, so that a still screen is seen as still.
 import { grayFromRgba } from '../core/image.js';
 import { thumbnail } from '../core/motion.js';
 
@@ -14,6 +15,7 @@ let stopStream = () => {};
 let latest = null; // {frame: VideoFrame, rect}
 let scratch = null;
 let keepAlive = null;
+let seq = 0;
 
 /** The game's area in the image's pixels, on even edges as I420 needs. */
 function areaOf(frame, { crop, display }) {
@@ -93,14 +95,16 @@ bridge.onStart(async (options) => {
   bridge.started(options.session, null);
   const period = 1000 / options.maxFps;
   let lastThumb = null;
+  let lastSeq = 0;
   let lastSent = 0;
-  const send = (thumb) => {
+  const send = (thumb, number) => {
     lastThumb = thumb;
+    lastSeq = number;
     lastSent = performance.now();
-    bridge.thumb(thumb);
+    bridge.thumb(thumb, number);
   };
   keepAlive = setInterval(() => {
-    if (lastThumb && mine === run && performance.now() - lastSent > period * 1.5) send(lastThumb);
+    if (lastThumb && mine === run && performance.now() - lastSent > period * 1.5) send(lastThumb, lastSeq);
   }, period / 2);
   for (;;) {
     let result;
@@ -116,12 +120,14 @@ bridge.onStart(async (options) => {
     }
     latest?.frame.close();
     const rect = areaOf(frame, options);
-    latest = { frame, rect };
+    seq += 1;
+    const number = seq;
+    latest = { frame, rect, seq: number };
     try {
       const { gray, buffer } = await grayOf(frame, rect, scratch);
       scratch = buffer;
       const step = Math.max(1, Math.round(rect.width / 1280)); // 2 at 2560 × 1440: a quarter of the pixels
-      if (mine === run) send(thumbnail(gray, rect.width, rect.height, 160, 90, step));
+      if (mine === run) send(thumbnail(gray, rect.width, rect.height, 160, 90, step), number);
     } catch {
       // the image was closed meanwhile (stopped): the next one will do
     }
@@ -138,12 +144,12 @@ bridge.onGrab(async (id) => {
     return;
   }
   const frame = latest.frame.clone();
-  const { rect } = latest;
+  const { rect, seq: number } = latest;
   try {
     const { gray } = await grayOf(frame, rect, null);
     const rgba = new Uint8Array(rect.width * rect.height * 4);
     await frame.copyTo(rgba, { rect, format: 'RGBA', colorSpace: 'srgb' });
-    bridge.frame(id, { gray: gray.slice(), rgba, width: rect.width, height: rect.height });
+    bridge.frame(id, { gray: gray.slice(), rgba, width: rect.width, height: rect.height, seq: number });
   } catch (e) {
     bridge.frame(id, { error: e.message || String(e) });
   } finally {

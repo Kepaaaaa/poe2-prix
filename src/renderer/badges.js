@@ -1,10 +1,11 @@
 // Badge layer: a value and a currency icon beside each priced name, where the main process says.
-// A badge already on screen stays as it is from one read to the next: only new ones pop in.
+// Each badge has an id: a badge already on screen keeps its element, and glides to its new place
+// while the scene moves; only new ones pop in.
 const box = document.getElementById('badges');
 const background = document.getElementById('background');
-const SAME_PX = 24; // a badge this close, with the same text, is the same one read again
 let icons = {};
-let shown = []; // { badge, el }
+let list = [];
+const elements = new Map(); // id → element
 
 function fill(el, badge) {
   el.className = badge.tier ? `badge tier-${badge.tier}` : 'badge';
@@ -29,29 +30,36 @@ function fill(el, badge) {
   el.replaceChildren(value, unit);
 }
 
-const sameBadge = (a, b) => a.text === b.text && a.unit === b.unit
-  && Math.abs(a.x - b.x) <= SAME_PX && Math.abs(a.y - b.y) <= SAME_PX;
-
-function draw(list) {
-  const left = [...shown];
-  shown = list.map((badge) => {
-    const i = left.findIndex((s) => sameBadge(s.badge, badge));
-    const el = i >= 0 ? left.splice(i, 1)[0].el : document.createElement('div');
+function draw() {
+  const seen = new Set();
+  for (const badge of list) {
+    seen.add(badge.id);
+    let el = elements.get(badge.id);
+    if (el) {
+      fill(el, badge); // kept in the page: taking it out would replay its animation
+      continue;
+    }
+    el = document.createElement('div');
     fill(el, badge);
-    if (i < 0) box.append(el); // kept ones stay in place: taking them out would replay their animation
-    return { badge, el };
-  });
-  for (const gone of left) gone.el.remove();
+    elements.set(badge.id, el);
+    box.append(el);
+  }
+  for (const [id, el] of elements) {
+    if (seen.has(id)) continue;
+    el.remove();
+    elements.delete(id);
+  }
 }
 
-window.layer.onBadges(async (list) => {
-  draw(list);
+window.layer.onBadges(async (value) => {
+  list = value;
+  draw();
   await Promise.all([...box.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
-  requestAnimationFrame(() => requestAnimationFrame(() => window.layer.drawn(list.length)));
+  requestAnimationFrame(() => requestAnimationFrame(() => window.layer.drawn(value.length)));
 });
 window.layer.onIcons((value) => {
   icons = value || {};
-  draw(shown.map((s) => s.badge));
+  draw();
 });
 window.layer.onBackground((url) => {
   document.body.classList.add('scene'); // a check over a picture
