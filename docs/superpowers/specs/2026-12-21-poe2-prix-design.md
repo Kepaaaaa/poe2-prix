@@ -224,7 +224,7 @@ L'outil n'écrit jamais dans le presse-papiers pour contourner cette limite.
 │ ☑ +30% to Lightning Resistance           ≥ 25        │
 │ ☐ Gain 10 Mana per enemy killed          ≥ 8         │
 │ Minimum [85] %                         [Relancer]    │
-│ 1 ex     il y a 3 h    zhouzhoutuo                   │
+│ 1 ex     il y a 3 h    VendeurA                      │
 │ 2 ex     il y a 1 j    …                             │
 │ (5 annonces)                                         │
 └ Conquerors of Wraeclast · API prête ────────────────┘
