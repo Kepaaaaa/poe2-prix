@@ -75,6 +75,15 @@ test('below 2 ex nothing is written', () => {
   assert.equal(out.includes('Torment Club'), false);
 });
 
+test('names the trade site does not know are left out', () => {
+  const knownBases = new Set(['Divine Orb', 'Essence of Hysteria', 'Uncut Skill Gem']);
+  const out = buildFilter(market, { ...opts, knownBases });
+  assert.match(out, /BaseType == "Divine Orb"\n/);
+  assert.equal(out.includes('Perfect Exalted Orb'), false);
+  assert.equal(out.includes('Shrine Sceptre'), false);
+  assert.match(out, /BaseType == "Uncut Skill Gem"/);
+});
+
 test('names with a double quote are skipped', () => {
   assert.equal(buildFilter(market, opts).includes('Quote'), false);
 });

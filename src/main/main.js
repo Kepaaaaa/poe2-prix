@@ -3,6 +3,7 @@
 
 import { app, BrowserWindow, Menu, Tray, clipboard, ipcMain, nativeImage, screen, shell } from 'electron';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,9 +13,12 @@ import { baseTypesFrom } from '../core/categories.js';
 import { RateLimiter } from '../core/ratelimit.js';
 import { TRADE_SITE, TradeClient, userAgent } from '../core/trade.js';
 import { NinjaClient } from '../core/ninja.js';
+import { buildMarket } from '../core/market.js';
+import { buildFilter } from '../core/filter.js';
 import { cachedJson } from '../core/cache.js';
 import { createChecker } from '../core/checker.js';
 import { loadSettings, saveSettings } from './settings.js';
+import { filtersDir, listBaseFilters, writeFilterFile } from './filter-file.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,11 +29,16 @@ const CLOSE_DISTANCE_PX = 150;
 const OVERLAY_WIDTH = 440;
 const KNOWN_LEAGUES = ['Conquerors of Wraeclast', 'HC Conquerors of Wraeclast', 'Standard', 'Hardcore'];
 
-app.setPath('userData', path.join(app.getPath('appData'), 'poe2-prix'));
+// POE2_PRIX_HOME=<dir> runs a separate copy (own settings, cache and single-instance lock)
+// beside the player's; POE2_PRIX_FILTER_DIR=<dir> writes the loot filter there, not in the game's folder.
+// A separate copy never watches the clipboard, so two copies never query the trade site twice.
+const separateCopy = Boolean(process.env.POE2_PRIX_HOME);
+app.setPath('userData', process.env.POE2_PRIX_HOME || path.join(app.getPath('appData'), 'poe2-prix'));
 const userData = app.getPath('userData');
 const settingsFile = path.join(userData, 'settings.json');
 const cacheDir = path.join(userData, 'cache');
 const samplesDir = path.join(app.getAppPath(), 'samples');
+const filterDir = process.env.POE2_PRIX_FILTER_DIR || filtersDir(app.getPath('documents'));
 
 // For checks without the game: POE2_PRIX_TEST_ITEM=<file> prices that file at startup,
 // POE2_PRIX_CAPTURE=<png> saves the overlay once a result is shown, then quits.
@@ -53,6 +62,7 @@ let tray = null;
 let lastState = null;
 let leagues = KNOWN_LEAGUES;
 let cursorTimer = null;
+let baseFilters = [];
 
 function memo(load, maxAgeMs) {
   let value = null;
@@ -82,6 +92,25 @@ const getBaseTypes = memo(
   DAY,
 );
 const getBook = memo(() => ninja.load(settings.league), BOOK_MAX_AGE);
+const getUniques = memo(async () => {
+  const league = settings.league;
+  const file = path.join(cacheDir, `uniques-${encodeURIComponent(league)}.json`);
+  return cachedJson(file, BOOK_MAX_AGE, async () => {
+    const lines = await ninja.uniques(league);
+    if (!lines.length) throw new Error('poe.ninja: no unique prices');
+    return lines;
+  });
+}, BOOK_MAX_AGE);
+
+/** Prices for the loot filter and the screen: stackables by name, uniques by base type. */
+async function getMarket() {
+  const book = await getBook();
+  const uniques = await getUniques().catch((e) => {
+    console.error('[uniques]', e);
+    return [];
+  });
+  return buildMarket(book, uniques);
+}
 
 const logFile = process.env.POE2_PRIX_LOG;
 
@@ -107,10 +136,62 @@ const checker = createChecker({
 
 function updateSettings(changes) {
   const leagueChanged = changes.league && changes.league !== settings.league;
+  const filterChanged = leagueChanged || ('baseFilter' in changes && changes.baseFilter !== settings.baseFilter);
   settings = { ...settings, ...changes };
   saveSettings(settingsFile, settings);
-  if (leagueChanged) getBook.reset();
+  if (leagueChanged) {
+    getBook.reset();
+    getUniques.reset();
+  }
   updateTrayMenu();
+  if (filterChanged) regenerateFilter({ notify: true });
+}
+
+function balloon(content) {
+  tray?.displayBalloon({ title: 'PoE2 Prix', content });
+}
+
+async function refreshBaseFilters() {
+  const list = await listBaseFilters(filterDir);
+  if (list.join('\n') !== baseFilters.join('\n')) {
+    baseFilters = list;
+    updateTrayMenu();
+  }
+}
+
+/** Writes our loot filter in the game's folder. A failure always shows a balloon, a success when asked. */
+async function regenerateFilter({ notify = false } = {}) {
+  try {
+    const market = await getMarket();
+    const knownBases = await getBaseTypes().catch(() => undefined);
+    let baseText = '';
+    let baseMissing = false;
+    if (settings.baseFilter) {
+      try {
+        baseText = await readFile(path.join(filterDir, settings.baseFilter), 'utf8');
+      } catch {
+        baseMissing = true;
+      }
+    }
+    const text = buildFilter(market, {
+      league: settings.league,
+      baseText,
+      baseName: settings.baseFilter,
+      knownBases,
+    });
+    const file = await writeFilterFile(filterDir, text);
+    debugLog(`[filter] written ${file}`);
+    refreshBaseFilters().catch(() => {});
+    if (baseMissing) {
+      balloon(`Filtre écrit sans « ${settings.baseFilter} », introuvable dans le dossier des filtres.`);
+    } else if (notify) {
+      balloon("Filtre mis à jour. Rechargez-le dans le jeu : Options, Jeu, Filtre d'objets.");
+    }
+  } catch (e) {
+    console.error('[filter]', e);
+    debugLog(`[filter] failed: ${e.message}`);
+    balloon(`Filtre de marché non écrit : ${e.message}`);
+  }
 }
 
 function createOverlay() {
@@ -287,6 +368,36 @@ function updateTrayMenu() {
       })),
     },
     {
+      label: 'Filtre de marché',
+      submenu: [
+        {
+          label: 'Filtre de base',
+          submenu: [
+            {
+              label: 'Aucun',
+              type: 'radio',
+              checked: !settings.baseFilter,
+              click: () => updateSettings({ baseFilter: '' }),
+            },
+            ...baseFilters.map((f) => ({
+              label: f.replaceAll('&', '&&'),
+              type: 'radio',
+              checked: f === settings.baseFilter,
+              click: () => updateSettings({ baseFilter: f }),
+            })),
+          ],
+        },
+        { label: 'Mettre à jour le filtre', click: () => regenerateFilter({ notify: true }) },
+        {
+          label: 'Ouvrir le dossier des filtres',
+          click: () => {
+            mkdirSync(filterDir, { recursive: true });
+            shell.openPath(filterDir);
+          },
+        },
+      ],
+    },
+    {
       label: 'Enregistrer les copies dans samples',
       type: 'checkbox',
       checked: settings.saveSamples,
@@ -358,10 +469,13 @@ app.whenReady().then(() => {
   getIndex().catch((e) => console.error('[stats]', e));
   getBaseTypes().catch((e) => console.error('[items]', e));
   getBook().catch((e) => console.error('[ninja]', e));
+  refreshBaseFilters().catch(() => {});
+  regenerateFilter();
+  tray.on('mouse-enter', () => refreshBaseFilters().catch(() => {}));
 
   if (testItemFile) {
     overlay.webContents.once('did-finish-load', () => onItemCopied(readFileSync(testItemFile, 'utf8')));
-  } else {
+  } else if (!separateCopy) {
     watchClipboard();
     tray.displayBalloon({
       title: 'PoE2 Prix',

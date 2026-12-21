@@ -49,7 +49,6 @@ export function tierFor(divine, exaltedPerDivine) {
 
 const rgba = ([r, g, b]) => `${r} ${g} ${b} 255`;
 const quoted = (names) => [...names].sort().map((n) => `"${n}"`).join(' ');
-const usable = (name) => typeof name === 'string' && name.length > 0 && !name.includes('"');
 
 function block(comment, conditions, style) {
   return [
@@ -71,20 +70,24 @@ function stamp(d) {
 /**
  * @param {{exaltedPerDivine:number|null, stackables:Array<{name, divine, base?, level?}>,
  *          uniqueBases:Array<{base, min, max}>}} market
- * @param {{league:string, date?:Date, baseText?:string, baseName?:string}} options
+ * @param {{league:string, date?:Date, baseText?:string, baseName?:string, knownBases?:Set<string>}} options
+ *   knownBases: base types the trade site lists. When given, other names are left out: one
+ *   base type the game does not know could make it refuse the whole filter.
  */
-export function buildFilter(market, { league, date = new Date(), baseText = '', baseName = '' } = {}) {
+export function buildFilter(market, { league, date = new Date(), baseText = '', baseName = '', knownBases } = {}) {
   const rate = market.exaltedPerDivine;
+  const usable = (name) => typeof name === 'string' && name.length > 0 && !name.includes('"')
+    && (!knownBases || knownBases.has(name));
   const plain = { top: [], high: [], mid: [] };
   const gems = { top: [], high: [], mid: [] };
   const uniques = { top: [], high: [], mid: [] };
 
   for (const s of market.stackables) {
     const tier = tierFor(s.divine, rate);
-    if (!tier || !usable(s.name)) continue;
+    if (!tier) continue;
     if (s.base && s.level) {
       if (usable(s.base)) gems[tier].push(s);
-    } else {
+    } else if (usable(s.name)) {
       plain[tier].push(s.name);
     }
   }

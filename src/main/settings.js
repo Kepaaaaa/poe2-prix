@@ -6,6 +6,9 @@ export const DEFAULT_SETTINGS = {
   percent: 85,
   contact: '',
   saveSamples: false,
+  screenPrices: true, // prices beside the labels on the ground
+  minBadgeEx: 1, // smallest price shown there, in Exalted Orbs
+  baseFilter: '', // the player's own filter, copied after our blocks
 };
 
 export function loadSettings(file) {
