@@ -1,12 +1,16 @@
 # PoE2 Prix
 
-Un outil personnel pour estimer le prix d'un objet de Path of Exile 2, sous Windows.
+Un outil personnel qui donne le prix des objets de Path of Exile 2, sous Windows :
 
-En jeu, survolez un objet et faites **Ctrl+C**. Une petite fenêtre s'ouvre près de la
-souris, avec la médiane et la fourchette des prix d'objets comparables, et les cinq annonces
-les moins chères. Les prix viennent de l'API d'échange officielle de GGG ; la monnaie et les
-objets empilables sont estimés par les cours de poe.ninja, sans recherche sur le site
-d'échange.
+- **Prix d'un objet** : en jeu, survolez un objet et faites **Ctrl+C**. Une petite fenêtre
+  s'ouvre près de la souris, avec la médiane et la fourchette des prix d'objets comparables,
+  et les cinq annonces les moins chères. Les prix viennent de l'API d'échange officielle de
+  GGG ; la monnaie et les objets empilables sont estimés par les cours de poe.ninja, sans
+  recherche sur le site d'échange.
+- **Filtre de marché** : un filtre d'objets dont les couleurs, les tailles, les sons et les
+  rayons suivent les cours de poe.ninja, placé devant votre filtre habituel.
+- **Prix à l'écran** : quand des objets tombent, une pastille avec leur prix s'affiche à côté
+  de leur nom, sans rien presser.
 
 ## Installation
 
@@ -29,13 +33,14 @@ node node_modules/electron/install.js
 npm start
 ```
 
-ou double-cliquez sur `lancer.bat`. L'outil se loge près de l'horloge (une pièce dorée) et
-surveille le presse-papiers. Laissez le jeu en **plein écran fenêtré** : une fenêtre ne peut
-pas s'afficher par-dessus le plein écran exclusif.
+ou double-cliquez sur `lancer.bat`. L'outil se loge près de l'horloge (une pièce dorée),
+surveille le presse-papiers et écrit le filtre de marché. Laissez le jeu en **plein écran
+fenêtré** : rien ne peut s'afficher par-dessus le plein écran exclusif, ni la fenêtre des
+prix, ni les pastilles.
 
-Le client du jeu doit être en **anglais** : l'outil lit les libellés anglais des objets.
+Le client du jeu doit être en **anglais** : l'outil lit les noms anglais des objets.
 
-## Utilisation
+## Prix d'un objet
 
 - **Ctrl+C** sur un objet : la fenêtre s'ouvre et cherche.
 - **Ctrl+Alt+C** marche aussi, et donne les paliers des modificateurs.
@@ -50,17 +55,114 @@ Le client du jeu doit être en **anglais** : l'outil lit les libellés anglais d
 Quand aucune annonce n'a tous les critères, l'outil relance une seule fois en demandant tous
 les modificateurs cochés sauf un, et le dit dans la fenêtre.
 
+## Filtre de marché
+
+À chaque lancement, l'outil écrit `poe2-prix.filter` dans `Documents\My Games\Path of Exile 2`
+avec les cours du moment. Choisissez ce filtre dans les options du jeu.
+
+| Palier | Prix | Étiquette |
+|---|---|---|
+| Haut | 1 div et plus | la plus grande, texte rouge sur fond blanc, son, rayon rouge, étoile sur la minicarte |
+| Fort | 20 ex et plus | texte blanc sur fond orange, son, rayon orange passager, cercle sur la minicarte |
+| Moyen | 2 ex et plus | texte foncé sur fond jaune |
+
+- Les uniques gardent leur couleur de texte. Au sol, un unique non identifié ne montre que sa
+  base : son palier est celui de l'unique le plus cher de cette base (fond blanc, brun ou
+  noir, rayon brun pour les deux premiers paliers).
+- Les gemmes non taillées ont un palier par niveau.
+- Tout le reste vient de votre filtre habituel, recopié tel quel après nos blocs : clic droit
+  sur l'icône, **Filtre de marché**, **Filtre de base**, puis choisissez-le parmi les fichiers
+  `.filter` du dossier. Avec **Aucun**, les autres objets s'affichent comme sans filtre.
+- **Mettre à jour le filtre** le réécrit avec les cours du moment. Le jeu ne relit pas un
+  filtre tout seul : rechoisissez-le ensuite dans les options du jeu.
+- **Ouvrir le dossier des filtres** ouvre `Documents\My Games\Path of Exile 2`.
+
+Le fichier est réécrit à chaque fois : ne le modifiez pas à la main, modifiez votre filtre de
+base.
+
+## Prix à l'écran
+
+Quand la fenêtre du jeu est au premier plan, l'outil regarde la zone du jeu, dix images par
+seconde au plus. Dès que l'image ne bouge plus (le personnage s'arrête), il lit les noms des
+étiquettes au sol et pose à côté de chacune une pastille : le prix et l'icône de la monnaie,
+en divines à partir de 1 div, sinon en exalts (« 4,2 », « 221 », « 57–201 » pour une
+fourchette).
+
+- Tant que l'image reste immobile, il relit au plus une fois par seconde, pour les objets qui
+  viennent de tomber. Au premier mouvement, les pastilles disparaissent ; elles reviennent à
+  l'arrêt.
+- Ont une pastille : les objets empilables connus de poe.ninja (monnaies, fragments, runes,
+  essences, gemmes non taillées…), au prix exact, et les uniques non identifiés, à la
+  fourchette des uniques de leur base, seulement si l'étiquette a la couleur des uniques.
+- N'ont pas de pastille : les rares, les magiques et les objets normaux (leur prix dépend de
+  modificateurs qui ne se voient pas au sol : Ctrl+C une fois ramassés), et tout nom mal lu
+  ou douteux.
+- Les étiquettes doivent être affichées dans le jeu (touche Alt, ou l'option qui les montre
+  en permanence).
+- Seuil : clic droit sur l'icône, **Prix affichés à partir de** : 1 ex (par défaut), 5 ex,
+  20 ex ou 1 div. Pour une fourchette, c'est le haut de la fourchette qui compte.
+- **Prix à l'écran** (case à cocher du même menu) les coupe ou les rallume. Le filtre et le
+  prix au Ctrl+C n'en dépendent pas.
+
+La lecture passe par le moteur de lecture de texte de Windows, en anglais s'il est installé,
+sinon dans la langue de Windows (le français lit bien les noms anglais). Installer l'anglais
+est facultatif ; dans un PowerShell lancé en administrateur :
+
+```powershell
+Get-WindowsCapability -Online | Where-Object Name -Like 'Language.OCR*en-US*' | Add-WindowsCapability -Online
+```
+
+### Calibrage et vérifications en jeu
+
+Les réglages de la lecture ont été faits sur des étiquettes dessinées, pas sur de vraies
+images du jeu. Si des pastilles manquent ou se trompent : objets au sol, clic droit sur
+l'icône, **Enregistrer une image dans 5 s**, et revenez au jeu. L'image de la zone du jeu
+est enregistrée dans le dossier `samples\` du projet (exclu de git) ; elle sert à régler la
+lecture.
+
+À vérifier lors du premier essai :
+
+- les pastilles s'affichent à côté des noms ;
+- aucune bordure jaune n'entoure l'écran pendant que le jeu est devant. Sinon, lancez l'outil
+  ainsi :
+  `node_modules\electron\dist\electron.exe . --disable-features=WebRtcAllowWgcScreenCapturer` ;
+- le nombre d'images par seconde du jeu ne baisse pas sensiblement.
+
+### Ce qui est lu, et quand
+
+- L'écran n'est capturé que lorsque la fenêtre du jeu est au premier plan ; la capture
+  s'arrête dès qu'elle ne l'est plus, et les pastilles disparaissent.
+- Seule la zone de la fenêtre du jeu est lue.
+- Le titre de la fenêtre au premier plan ne sort pas du programme d'aide qui le compare au
+  jeu : il n'est ni gardé ni écrit dans un journal.
+- Aucune image n'est gardée. L'image en cours de lecture passe par un fichier temporaire,
+  réécrit à chaque lecture et effacé à la fermeture de l'outil. Seules les images de
+  calibrage que vous demandez sont enregistrées.
+- La couche des pastilles ne prend jamais le focus, laisse passer tous les clics, et
+  n'apparaît pas dans les captures d'écran.
+
+### Risque accepté
+
+La lecture de l'écran n'est ni une lecture de la mémoire du jeu, ni une action sur le jeu :
+l'outil regarde l'écran comme un logiciel de diffusion. C'est pourtant une zone grise des
+règles de GGG, acceptée en connaissance de cause. Si GGG publie une règle contraire,
+décochez **Prix à l'écran** : le filtre de marché et le prix au Ctrl+C restent.
+
 ## Réglages
 
-Clic droit sur l'icône : ligue, minimum des modificateurs, enregistrement des copies, dossier
-des réglages. Le fichier est `%APPDATA%\poe2-prix\settings.json` :
+Clic droit sur l'icône : ligue, minimum des modificateurs, filtre de marché, prix à l'écran,
+enregistrement des copies, dossier des réglages. Le fichier est
+`%APPDATA%\poe2-prix\settings.json` :
 
 ```json
 {
   "league": "Conquerors of Wraeclast",
   "percent": 85,
   "contact": "",
-  "saveSamples": false
+  "saveSamples": false,
+  "screenPrices": true,
+  "minBadgeEx": 1,
+  "baseFilter": ""
 }
 ```
 
@@ -69,16 +171,22 @@ des réglages. Le fichier est `%APPDATA%\poe2-prix\settings.json` :
   vous le souhaitez, puis relancez l'outil.
 - `saveSamples` : enregistre chaque objet copié dans le dossier `samples\` du projet (exclu
   de git), utile pour ajouter des cas aux tests.
+- `screenPrices` : prix à l'écran allumés ou non.
+- `minBadgeEx` : seuil des pastilles en exalts (`1`, `5` ou `20`), ou `"div"` pour 1 div.
+- `baseFilter` : votre filtre, recopié après nos blocs (vide : aucun).
 
 Les données de référence (libellés des modificateurs, bases) sont gardées un jour dans
-`%APPDATA%\poe2-prix\cache`, les cours de poe.ninja trente minutes.
+`%APPDATA%\poe2-prix\cache`, les cours de poe.ninja trente minutes, les icônes des monnaies
+pour de bon.
 
 ## Ce que l'outil ne fait pas
 
 Pour rester dans les conditions de GGG :
 
-- il ne lit jamais la mémoire du jeu et n'envoie aucune touche au jeu ;
+- il ne lit jamais la mémoire du jeu et n'envoie aucune touche ni aucun clic au jeu ;
 - il ne lit le presse-papiers qu'après un Ctrl+C du joueur, et n'y écrit jamais ;
+- il ne capture l'écran que lorsque le jeu est au premier plan, et n'en garde aucune image,
+  sauf les images de calibrage demandées ;
 - il n'automatise aucun échange ;
 - il respecte les limites de débit de l'API d'échange, lues dans les en-têtes de chaque
   réponse : il attend avant d'atteindre une limite, n'envoie jamais de rafale, et affiche le
@@ -93,19 +201,36 @@ npm test
 
 Les tests lisent de vrais textes d'objets copiés en jeu (`test/fixtures/items`, repris du
 projet Exiled Exchange 2 sous licence MIT, voir `test/fixtures/README.md`) et les données de
-l'API du 21 décembre 2026. Ils n'appellent jamais le réseau.
+l'API du 21 décembre 2026. Ils n'appellent jamais le réseau. Sous Windows, un test fait lire
+au moteur de Windows des étiquettes dessinées (`test/fixtures/screens`) ; ces images se
+redessinent avec :
 
-Pour essayer l'application sans le jeu :
+```powershell
+node_modules\electron\dist\electron.exe scripts\make-screen-fixtures.cjs
+```
+
+Pour essayer la fenêtre des prix sans le jeu :
 
 ```powershell
 $env:POE2_PRIX_TEST_ITEM = "test\fixtures\items\rare-with-implicit.txt"; npm start
+```
+
+Pour essayer les prix à l'écran sans le jeu, dans une fenêtre PowerShell à part : l'outil lit
+la scène d'essai comme si le jeu l'affichait, avec les cours du moment, enregistre la scène
+et ses pastilles dans `pastilles.png`, puis se ferme. Aucune fenêtre ne s'affiche.
+`POE2_PRIX_HOME` fait tourner une copie séparée, à côté de celle déjà ouverte, et
+`POE2_PRIX_FILTER_DIR` écrit son filtre ailleurs que dans le dossier du jeu.
+
+```powershell
+$env:POE2_PRIX_HOME = "$env:TEMP\poe2-prix-essai"; $env:POE2_PRIX_FILTER_DIR = "$env:TEMP\poe2-prix-essai\filtres"; $env:POE2_PRIX_SCREEN_TEST = "test\fixtures\screens\scene.png"; $env:POE2_PRIX_CAPTURE = "$env:TEMP\pastilles.png"; npm start
 ```
 
 ## Organisation
 
 | Dossier | Contenu |
 |---|---|
-| `src/core` | analyse du texte copié, correspondance des modificateurs, construction des recherches, limites de débit, clients de l'API et de poe.ninja, statistiques de prix |
-| `src/main` | processus Electron : presse-papiers, fenêtre, icône, réglages |
-| `src/renderer` | la fenêtre en surimpression |
-| `docs/superpowers` | conception et plan |
+| `src/core` | analyse du texte copié, correspondance des modificateurs, construction des recherches, limites de débit, clients de l'API et de poe.ninja, statistiques de prix ; marché, filtre, reconnaissance des noms, pastilles, détection du mouvement |
+| `src/main` | processus Electron : presse-papiers, fenêtres, icône, réglages, écriture du filtre ; programme d'aide PowerShell (jeu au premier plan, lecture de texte), capture et couche des pastilles |
+| `src/renderer` | la fenêtre des prix, la page de capture (cachée) et la couche des pastilles |
+| `scripts` | dessin des images d'essai |
+| `docs/superpowers` | conceptions et plans |
